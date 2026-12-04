@@ -1,0 +1,1502 @@
+/* ==========================================================================
+   1. Attendance Sub-Navigation & Router Layout (attendance-tab.php)
+   ========================================================================== */
+.ifs-educore-attendance-root {
+	font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	color: #0f172a;
+}
+
+.ifs-educore-top-nav-wrapper {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 16px;
+	padding: 16px 20px;
+	margin-bottom: 24px;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 16px;
+	box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.03);
+}
+
+.ifs-educore-nav-button-group {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+.ifs-educore-nav-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 9px 18px;
+	border-radius: 10px;
+	font-size: 13.5px;
+	font-weight: 700;
+	text-decoration: none;
+	transition: all 0.2s ease-in-out;
+	border: 1px solid transparent;
+}
+
+.ifs-educore-nav-link .dashicons {
+	font-size: 18px;
+	width: 18px;
+	height: 18px;
+}
+
+.ifs-educore-nav-link-inactive {
+	color: #64748b;
+	background: #f8fafc;
+	border-color: #e2e8f0;
+}
+
+.ifs-educore-nav-link-inactive:hover {
+	color: #00523c;
+	background: #f0fdf4;
+	border-color: #a7f3d0;
+}
+
+.ifs-educore-nav-link-active {
+	color: #ffffff !important;
+	background: #00523c !important;
+	border-color: #00523c !important;
+	box-shadow: 0 4px 12px rgba(0, 106, 78, 0.2);
+}
+
+.ifs-educore-nav-link-active .dashicons {
+	color: #a7f3d0 !important;
+}
+
+.ifs-educore-assigned-pill {
+	background: #ecfdf5;
+	border: 1px solid #a7f3d0;
+	color: #065f46;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 6px 14px;
+	border-radius: 20px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ifs-educore-assigned-pill .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+}
+
+.ifs-educore-module-viewport-container {
+	width: 100%;
+}
+
+@media print {
+	.no-print {
+		display: none !important;
+	}
+}
+
+/* ==========================================================================
+   2. Daily Student Attendance Entry Workspace (attendance-daily.php)
+   ========================================================================== */
+.ifs-educore-attendance-daily-root {
+	font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	color: #0f172a;
+}
+
+.ifs-educore-attendance-daily-root .ifs-educore-bento-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 16px;
+	padding: 20px 24px;
+	box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.03);
+	margin-bottom: 24px;
+}
+
+.ifs-educore-attendance-daily-root .ifs-educore-filter-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) auto;
+	gap: 16px;
+	align-items: end;
+}
+
+.ifs-educore-filter-node,
+.ifs-educore-filter-node-wide {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ifs-educore-filter-label {
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #334155;
+}
+
+.ifs-educore-filter-sublabel {
+	font-size: 11px;
+	color: #059669;
+	font-weight: 600;
+}
+
+.ifs-educore-attendance-daily-root .ifs-educore-input,
+.ifs-educore-attendance-daily-root .ifs-educore-select {
+	width: 100%;
+	height: 40px;
+	border: 1.5px solid #cbd5e1;
+	border-radius: 8px;
+	padding: 0 12px;
+	font-size: 13.5px;
+	color: #0f172a;
+	background: #ffffff;
+	box-sizing: border-box;
+	outline: none;
+	transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.ifs-educore-attendance-daily-root .ifs-educore-input:focus,
+.ifs-educore-attendance-daily-root .ifs-educore-select:focus {
+	border-color: #00523c;
+	box-shadow: 0 0 0 3px rgba(0, 82, 60, 0.12);
+}
+
+.ifs-educore-attendance-daily-root .ifs-educore-btn-load {
+	height: 40px;
+	padding: 0 22px;
+	background: #00523c;
+	color: #ffffff;
+	border: none;
+	border-radius: 8px;
+	font-size: 13.5px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: background 0.2s;
+}
+
+.ifs-educore-attendance-daily-root .ifs-educore-btn-load:hover {
+	background: #047857;
+}
+
+.ifs-educore-alert-success {
+	padding: 12px 16px;
+	margin-bottom: 20px;
+	background: #ecfdf5;
+	border-left: 4px solid #00523c;
+	color: #065f46;
+	border-radius: 8px;
+	font-weight: 700;
+	font-size: 13.5px;
+}
+
+.ifs-educore-alert-danger {
+	padding: 16px;
+	background: #fef2f2;
+	border: 1px solid #fecaca;
+	color: #dc2626;
+	border-radius: 12px;
+	font-weight: 700;
+}
+
+.ifs-educore-alert-warning {
+	padding: 40px 20px;
+	background: #fffbeb;
+	border: 1px dashed #fcd34d;
+	color: #b45309;
+	border-radius: 12px;
+	text-align: center;
+	font-weight: 700;
+}
+
+.ifs-educore-alert-info {
+	padding: 40px 20px;
+	background: #f8fafc;
+	border: 1px dashed #cbd5e1;
+	color: #64748b;
+	border-radius: 12px;
+	text-align: center;
+	font-weight: 700;
+}
+
+.ifs-educore-roster-meta-bar {
+	padding: 18px 24px;
+	background: #f8fafc;
+	border-bottom: 1px solid #e2e8f0;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 14px;
+}
+
+.ifs-educore-roster-title-main {
+	margin: 0 0 2px 0;
+	font-size: 16px;
+	font-weight: 800;
+	color: #0f172a;
+}
+
+.ifs-educore-roster-class-highlight {
+	color: #00523c;
+}
+
+.ifs-educore-roster-date-sub {
+	font-size: 12.5px;
+	color: #64748b;
+	font-weight: 600;
+}
+
+.ifs-educore-counter-cluster {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.ifs-educore-counter-badge-total,
+.ifs-educore-counter-badge-present,
+.ifs-educore-counter-badge-absent,
+.ifs-educore-counter-badge-late {
+	padding: 4px 12px;
+	border-radius: 20px;
+	font-size: 12px;
+	font-weight: 800;
+}
+
+.ifs-educore-counter-badge-total {
+	background: #f1f5f9;
+	color: #334155;
+	border: 1px solid #cbd5e1;
+}
+
+.ifs-educore-counter-badge-present {
+	background: #ecfdf5;
+	color: #059669;
+	border: 1px solid #a7f3d0;
+}
+
+.ifs-educore-counter-badge-absent {
+	background: #fef2f2;
+	color: #dc2626;
+	border: 1px solid #fecaca;
+}
+
+.ifs-educore-counter-badge-late {
+	background: #fffbeb;
+	color: #d97706;
+	border: 1px solid #fde68a;
+}
+
+.ifs-educore-bulk-automation-row {
+	padding: 12px 24px;
+	background: #ffffff;
+	border-bottom: 1px solid #f1f5f9;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.ifs-educore-bulk-label {
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #475569;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ifs-educore-bulk-buttons-group {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.ifs-educore-bulk-btn {
+	padding: 6px 12px;
+	border-radius: 6px;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	border: 1px solid transparent;
+	transition: all 0.2s;
+}
+
+.ifs-educore-bulk-btn-present {
+	background: #ecfdf5;
+	color: #059669;
+	border-color: #a7f3d0;
+}
+.ifs-educore-bulk-btn-present:hover {
+	background: #059669;
+	color: #ffffff;
+}
+
+.ifs-educore-bulk-btn-absent {
+	background: #fef2f2;
+	color: #dc2626;
+	border-color: #fecaca;
+}
+.ifs-educore-bulk-btn-absent:hover {
+	background: #dc2626;
+	color: #ffffff;
+}
+
+.ifs-educore-bulk-btn-late {
+	background: #fffbeb;
+	color: #d97706;
+	border-color: #fde68a;
+}
+.ifs-educore-bulk-btn-late:hover {
+	background: #d97706;
+	color: #ffffff;
+}
+
+.ifs-educore-attendance-table {
+	width: 100%;
+	border-collapse: collapse;
+	text-align: left;
+	font-size: 13.5px;
+}
+
+.ifs-educore-attendance-table th {
+	padding: 12px 20px;
+	background: #f8fafc;
+	color: #475569;
+	font-size: 11.5px;
+	font-weight: 800;
+	border-bottom: 1px solid #e2e8f0;
+}
+
+.ifs-educore-attendance-table td {
+	padding: 12px 20px;
+	border-bottom: 1px solid #f1f5f9;
+	vertical-align: middle;
+}
+
+.ifs-educore-roll-strong {
+	color: #0f172a;
+	font-weight: 800;
+}
+
+.ifs-educore-student-id-code {
+	background: #f1f5f9;
+	padding: 2px 6px;
+	border-radius: 4px;
+	border: 1px solid #cbd5e1;
+	font-weight: 700;
+}
+
+.ifs-educore-student-name-text {
+	font-weight: 700;
+	color: #1e293b;
+}
+
+/* Segmented Radio Pills */
+.att-segmented-group {
+	display: inline-flex;
+	gap: 6px;
+	background: #f8fafc;
+	padding: 4px;
+	border-radius: 8px;
+	border: 1px solid #e2e8f0;
+}
+
+.att-radio-input {
+	display: none !important;
+}
+
+.att-status-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 5px 12px;
+	border-radius: 6px;
+	font-size: 12px;
+	font-weight: 700;
+	color: #64748b;
+	cursor: pointer;
+	transition: all 0.15s ease;
+	user-select: none;
+}
+
+.att-status-pill .dashicons {
+	font-size: 15px;
+	width: 15px;
+	height: 15px;
+}
+
+.att-radio-input[value="Present"]:checked + .att-status-pill {
+	background: #059669;
+	color: #ffffff;
+}
+
+.att-radio-input[value="Absent"]:checked + .att-status-pill {
+	background: #dc2626;
+	color: #ffffff;
+}
+
+.att-radio-input[value="Late"]:checked + .att-status-pill {
+	background: #d97706;
+	color: #ffffff;
+}
+
+.ifs-educore-submit-bar {
+	padding: 18px 24px;
+	background: #f8fafc;
+	border-top: 1px solid #e2e8f0;
+	display: flex;
+	justify-content: flex-end;
+}
+
+.ifs-educore-btn-save-att {
+	height: 42px;
+	padding: 0 26px;
+	background: #00523c;
+	color: #ffffff;
+	border: none;
+	border-radius: 10px;
+	font-size: 14px;
+	font-weight: 800;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	box-shadow: 0 4px 12px rgba(0, 82, 60, 0.25);
+	transition: background 0.2s;
+}
+
+.ifs-educore-btn-save-att:hover {
+	background: #047857;
+}
+
+/* ==========================================================================
+   3. Examination Hall Attendance Roster (attendance-exam.php)
+   ========================================================================== */
+.ifs-educore-exam-att-root {
+	font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	color: #0f172a;
+}
+
+.ifs-educore-exam-att-root .ifs-educore-bento-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 16px;
+	padding: 20px 24px;
+	box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.03);
+	margin-bottom: 24px;
+}
+
+.ifs-educore-success-banner {
+	padding: 12px 16px;
+	margin-bottom: 20px;
+	background: #ecfdf5;
+	border-left: 4px solid #00523c;
+	color: #065f46;
+	border-radius: 8px;
+	font-weight: 700;
+	font-size: 13.5px;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ifs-educore-exam-att-root .ifs-educore-form-group {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ifs-educore-exam-att-root .ifs-educore-form-label {
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #334155;
+}
+
+.ifs-educore-select-field {
+	width: 100%;
+	height: 40px;
+	border: 1.5px solid #cbd5e1;
+	border-radius: 8px;
+	padding: 0 12px;
+	font-size: 13.5px;
+	color: #0f172a;
+	background: #ffffff;
+	box-sizing: border-box;
+	outline: none;
+	transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.ifs-educore-select-field:focus {
+	border-color: #00523c;
+	box-shadow: 0 0 0 3px rgba(0, 82, 60, 0.12);
+}
+
+.ifs-educore-btn-submit-trigger {
+	height: 40px;
+	padding: 0 20px;
+	background: #00523c;
+	color: #ffffff;
+	border: none;
+	border-radius: 8px;
+	font-size: 13.5px;
+	font-weight: 700;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	transition: background 0.2s;
+}
+
+.ifs-educore-btn-submit-trigger:hover {
+	background: #047857;
+}
+
+.ifs-educore-badge-pill {
+	padding: 4px 12px;
+	border-radius: 20px;
+	font-size: 12px;
+	font-weight: 800;
+}
+
+.ifs-educore-badge-total {
+	background: #f1f5f9;
+	color: #334155;
+	border: 1px solid #cbd5e1;
+}
+
+.ifs-educore-badge-present {
+	background: #ecfdf5;
+	color: #059669;
+	border: 1px solid #a7f3d0;
+}
+
+.ifs-educore-badge-absent {
+	background: #fef2f2;
+	color: #dc2626;
+	border: 1px solid #fecaca;
+}
+
+.ifs-educore-badge-late {
+	background: #fffbeb;
+	color: #d97706;
+	border: 1px solid #fde68a;
+}
+
+.ifs-educore-table-responsive {
+	overflow-x: auto;
+}
+
+.ifs-educore-attendance-matrix-table {
+	width: 100%;
+	border-collapse: collapse;
+	text-align: left;
+	font-size: 13.5px;
+}
+
+.ifs-educore-attendance-matrix-table th {
+	padding: 12px 18px;
+	background: #f8fafc;
+	color: #475569;
+	font-size: 11.5px;
+	font-weight: 800;
+	border-bottom: 1px solid #e2e8f0;
+}
+
+.ifs-educore-attendance-matrix-table td {
+	padding: 12px 18px;
+	border-bottom: 1px solid #f1f5f9;
+	vertical-align: middle;
+}
+
+.ifs-educore-exam-card-badge {
+	background: #f1f5f9;
+	padding: 3px 8px;
+	border-radius: 5px;
+	border: 1px solid #cbd5e1;
+	font-family: monospace;
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.ifs-educore-avatar-cell {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.ifs-educore-avatar-mini {
+	width: 30px;
+	height: 30px;
+	border-radius: 50%;
+	object-fit: cover;
+	border: 1px solid #cbd5e1;
+}
+
+.ifs-educore-avatar-fallback-mini {
+	width: 30px;
+	height: 30px;
+	border-radius: 50%;
+	background: #ecfdf5;
+	color: #00523c;
+	font-size: 12px;
+	font-weight: 800;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: 1px solid #a7f3d0;
+}
+
+.ifs-educore-checkbox-group {
+	display: inline-flex;
+	gap: 6px;
+	background: #f8fafc;
+	padding: 4px;
+	border-radius: 8px;
+	border: 1px solid #e2e8f0;
+}
+
+.ifs-educore-checkbox-item {
+	display: none !important;
+}
+
+.ifs-educore-checkbox-label {
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	padding: 4px 10px;
+	border-radius: 6px;
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #64748b;
+	cursor: pointer;
+	transition: all 0.15s ease;
+	user-select: none;
+}
+
+.ifs-educore-checkbox-item[value="Present"]:checked + .ifs-educore-checkbox-label {
+	background: #059669;
+	color: #ffffff;
+}
+
+.ifs-educore-checkbox-item[value="Absent"]:checked + .ifs-educore-checkbox-label {
+	background: #dc2626;
+	color: #ffffff;
+}
+
+.ifs-educore-checkbox-item[value="Late"]:checked + .ifs-educore-checkbox-label {
+	background: #d97706;
+	color: #ffffff;
+}
+
+.ifs-educore-remarks-input {
+	width: 100%;
+	height: 36px;
+	border: 1px solid #cbd5e1;
+	border-radius: 6px;
+	padding: 0 10px;
+	font-size: 12.5px;
+	color: #0f172a;
+	box-sizing: border-box;
+}
+
+.ifs-educore-remarks-input:focus {
+	border-color: #00523c;
+	outline: none;
+}
+
+/* ==========================================================================
+   4. Monthly Attendance Summary & Audit Matrix (attendance-monthly.php)
+   ========================================================================== */
+.ifs-educore-attendance-monthly-root {
+	font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	color: #0f172a;
+}
+
+.ifs-educore-attendance-monthly-root .ifs-educore-bento-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 16px;
+	padding: 20px 24px;
+	box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.03);
+	margin-bottom: 24px;
+}
+
+.ifs-educore-teacher-mode-pill {
+	background: #ecfdf5;
+	color: #065f46;
+	border: 1px solid #a7f3d0;
+	padding: 4px 12px;
+	border-radius: 20px;
+	font-size: 11.5px;
+	font-weight: 700;
+}
+
+.ifs-educore-monthly-filter-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) auto;
+	gap: 16px;
+	align-items: end;
+}
+
+.ifs-educore-monthly-filter-node,
+.ifs-educore-monthly-filter-node-wide {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.ifs-educore-monthly-filter-label {
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #334155;
+}
+
+.ifs-educore-monthly-filter-sublabel {
+	font-size: 11px;
+	color: #059669;
+	font-weight: 600;
+}
+
+.ifs-educore-input-field {
+	width: 100%;
+	height: 40px;
+	border: 1.5px solid #cbd5e1;
+	border-radius: 8px;
+	padding: 0 12px;
+	font-size: 13.5px;
+	color: #0f172a;
+	background: #ffffff;
+	box-sizing: border-box;
+	outline: none;
+	transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.ifs-educore-input-field:focus {
+	border-color: #00523c;
+	box-shadow: 0 0 0 3px rgba(0, 82, 60, 0.12);
+}
+
+.ifs-educore-attendance-monthly-root .ifs-educore-btn-primary {
+	height: 40px;
+	padding: 0 22px;
+	background: #00523c;
+	color: #ffffff;
+	border: none;
+	border-radius: 8px;
+	font-size: 13.5px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: background 0.2s;
+}
+
+.ifs-educore-attendance-monthly-root .ifs-educore-btn-primary:hover {
+	background: #047857;
+}
+
+.ifs-educore-print-btn {
+	height: 36px;
+	padding: 0 14px;
+	background: #f1f5f9;
+	color: #0f172a;
+	border: 1px solid #cbd5e1;
+	border-radius: 8px;
+	font-size: 12.5px;
+	font-weight: 700;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	transition: background 0.2s;
+}
+
+.ifs-educore-print-btn:hover {
+	background: #e2e8f0;
+}
+
+.ifs-educore-att-status-badge {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 4px;
+	font-size: 10.5px;
+	font-weight: 800;
+}
+
+.ifs-educore-att-badge-p {
+	background: #ecfdf5;
+	color: #059669;
+	border: 1px solid #a7f3d0;
+}
+
+.ifs-educore-att-badge-a {
+	background: #fef2f2;
+	color: #dc2626;
+	border: 1px solid #fecaca;
+}
+
+.ifs-educore-att-badge-l {
+	background: #fffbeb;
+	color: #d97706;
+	border: 1px solid #fde68a;
+}
+
+.ifs-educore-att-badge-empty {
+	color: #cbd5e1;
+	font-weight: 600;
+}
+
+@media print {
+	@page {
+		size: A4 landscape;
+		margin: 8mm;
+	}
+	.ifs-educore-attendance-monthly-root table {
+		font-size: 10px !important;
+	}
+}
+
+/* ==========================================================================
+   5. Faculty & Staff Attendance Roster Entry (attendance-staff.php)
+   ========================================================================== */
+.ifs-educore-attendance-staff-root {
+	font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	color: #0f172a;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-success-banner {
+	background: #ecfdf5;
+	border-left: 4px solid #10b981;
+	color: #065f46;
+	padding: 12px 18px;
+	border-radius: 8px;
+	font-weight: 700;
+	margin-bottom: 20px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-alert-warning {
+	background: #fffbeb;
+	border: 1px solid #fde68a;
+	color: #92400e;
+	padding: 20px;
+	border-radius: 12px;
+	text-align: center;
+	font-weight: 600;
+	margin-top: 20px;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-bento-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 16px;
+	padding: 20px;
+	box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.03);
+	margin-bottom: 24px;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-filter-grid {
+	display: flex;
+	align-items: flex-end;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-filter-node {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	flex: 1;
+	min-width: 220px;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-filter-label {
+	font-size: 12px;
+	font-weight: 700;
+	color: #475569;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-input,
+.ifs-educore-attendance-staff-root .ifs-educore-select {
+	height: 38px;
+	border: 1.5px solid #cbd5e1;
+	border-radius: 8px;
+	padding: 0 12px;
+	font-size: 13px;
+	color: #0f172a;
+	background: #ffffff;
+	outline: none;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-btn-load {
+	height: 38px;
+	padding: 0 20px;
+	background: #00523c;
+	color: #ffffff;
+	font-size: 13px;
+	font-weight: 700;
+	border-radius: 8px;
+	border: none;
+	cursor: pointer;
+	transition: all 0.2s ease;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-btn-load:hover {
+	background: #003e2d;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-roster-meta-bar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 16px 24px;
+	background: #f8fafc;
+	border-bottom: 1px solid #e2e8f0;
+	flex-wrap: wrap;
+	gap: 12px;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-roster-title-main {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 800;
+	color: #0f172a;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-roster-date-sub {
+	color: #64748b;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-counter-cluster {
+	display: flex;
+	gap: 12px;
+	align-items: center;
+	flex-wrap: wrap;
+	font-size: 12.5px;
+	font-weight: 700;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-counter-badge-total {
+	background: #f1f5f9;
+	color: #334155;
+	padding: 4px 10px;
+	border-radius: 6px;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-counter-badge-present {
+	background: #ecfdf5;
+	color: #065f46;
+	padding: 4px 10px;
+	border-radius: 6px;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-counter-badge-absent {
+	background: #fef2f2;
+	color: #991b1b;
+	padding: 4px 10px;
+	border-radius: 6px;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-counter-badge-late {
+	background: #fffbeb;
+	color: #92400e;
+	padding: 4px 10px;
+	border-radius: 6px;
+}
+
+.ifs-educore-counter-badge-leave {
+	background: #fffbeb;
+	color: #92400e;
+	padding: 4px 10px;
+	border-radius: 6px;
+	font-weight: 700;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-bulk-automation-row {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 24px;
+	background: #ffffff;
+	border-bottom: 1px solid #f1f5f9;
+	flex-wrap: wrap;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-bulk-label {
+	font-size: 12.5px;
+	font-weight: 700;
+	color: #475569;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-bulk-buttons-group {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-bulk-btn {
+	height: 30px;
+	padding: 0 12px;
+	font-size: 11.5px;
+	font-weight: 700;
+	border-radius: 6px;
+	cursor: pointer;
+	border: 1px solid transparent;
+	transition: all 0.2s ease;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-bulk-btn-present {
+	background: #ecfdf5;
+	color: #065f46;
+	border-color: #a7f3d0;
+}
+.ifs-educore-attendance-staff-root .ifs-educore-bulk-btn-present:hover {
+	background: #10b981;
+	color: #ffffff;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-bulk-btn-absent {
+	background: #fef2f2;
+	color: #991b1b;
+	border-color: #fecaca;
+}
+.ifs-educore-attendance-staff-root .ifs-educore-bulk-btn-absent:hover {
+	background: #ef4444;
+	color: #ffffff;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-bulk-btn-late {
+	background: #fffbeb;
+	color: #92400e;
+	border-color: #fde68a;
+}
+.ifs-educore-attendance-staff-root .ifs-educore-bulk-btn-late:hover {
+	background: #f59e0b;
+	color: #ffffff;
+}
+
+.ifs-educore-bulk-btn-leave {
+	background: #fffbeb;
+	color: #92400e;
+	border: 1px solid #fde68a;
+}
+.ifs-educore-bulk-btn-leave:hover {
+	background: #f59e0b;
+	color: #ffffff;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-attendance-table {
+	width: 100%;
+	border-collapse: collapse;
+	text-align: left;
+	font-size: 13.5px;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-attendance-table th {
+	padding: 12px 20px;
+	background: #f8fafc;
+	color: #475569;
+	font-size: 11.5px;
+	font-weight: 800;
+	border-bottom: 1px solid #e2e8f0;
+	text-transform: uppercase;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-attendance-table td {
+	padding: 12px 20px;
+	border-bottom: 1px solid #f1f5f9;
+	vertical-align: middle;
+}
+
+.ifs-educore-staff-id-code {
+	background: #f1f5f9;
+	padding: 2px 6px;
+	border-radius: 4px;
+	border: 1px solid #cbd5e1;
+	font-weight: 700;
+	color: #0f172a;
+	font-size: 12px;
+}
+
+.ifs-educore-staff-name-text {
+	font-weight: 700;
+	color: #0f172a;
+}
+
+.ifs-educore-attendance-staff-root .att-segmented-group {
+	display: inline-flex;
+	background: #f1f5f9;
+	padding: 3px;
+	border-radius: 8px;
+	gap: 2px;
+}
+
+.ifs-educore-attendance-staff-root .att-radio-input {
+	display: none;
+}
+
+.ifs-educore-attendance-staff-root .att-status-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 12px;
+	font-size: 12px;
+	font-weight: 700;
+	color: #64748b;
+	border-radius: 6px;
+	cursor: pointer;
+	transition: all 0.2s ease;
+	margin: 0;
+}
+
+.ifs-educore-attendance-staff-root .att-status-pill .dashicons {
+	font-size: 14px;
+	width: 14px;
+	height: 14px;
+}
+
+.ifs-educore-attendance-staff-root .att-status-pill:hover {
+	color: #0f172a;
+}
+
+.ifs-educore-attendance-staff-root .status-radio-node[value="Present"]:checked + .att-status-pill {
+	background-color: #10b981 !important;
+	color: #ffffff !important;
+	box-shadow: 0 2px 5px rgba(16, 185, 129, 0.3);
+}
+
+.ifs-educore-attendance-staff-root .status-radio-node[value="Absent"]:checked + .att-status-pill {
+	background-color: #ef4444 !important;
+	color: #ffffff !important;
+	box-shadow: 0 2px 5px rgba(239, 68, 68, 0.3);
+}
+
+.ifs-educore-attendance-staff-root .status-radio-node[value="Late"]:checked + .att-status-pill {
+	background-color: #f59e0b !important;
+	color: #ffffff !important;
+	box-shadow: 0 2px 5px rgba(245, 158, 11, 0.3);
+}
+
+.ifs-educore-attendance-staff-root .status-radio-node[value="Leave"]:checked + .att-status-pill {
+	background-color: #fffbeb !important;
+	color: #92400e !important;
+	border-color: #f59e0b !important;
+	box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2);
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-submit-bar {
+	padding: 16px 24px;
+	background: #f8fafc;
+	border-top: 1px solid #e2e8f0;
+	text-align: right;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-btn-save-att {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 40px;
+	padding: 0 24px;
+	background: #00523c;
+	color: #ffffff;
+	font-size: 13.5px;
+	font-weight: 800;
+	border-radius: 8px;
+	border: none;
+	cursor: pointer;
+	box-shadow: 0 4px 12px rgba(0, 82, 60, 0.25);
+	transition: all 0.2s ease;
+}
+
+.ifs-educore-attendance-staff-root .ifs-educore-btn-save-att:hover {
+	background: #003e2d;
+}
+
+@media print {
+	.no-print {
+		display: none !important;
+	}
+}
+
+/* ==========================================================================
+   6. Attendance Reports, Today's Live Sheet & Audit Logs (attendance-reports.php)
+   ========================================================================== */
+.ifs-educore-attendance-reports-root {
+	font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	color: #0f172a;
+}
+
+.ifs-educore-top-nav-container {
+	display: flex;
+	gap: 12px;
+	margin-bottom: 24px;
+}
+
+.ifs-educore-subnav-pill {
+	background: #ffffff;
+	border: 1.5px solid #cbd5e1;
+	color: #475569;
+	padding: 10px 20px;
+	border-radius: 10px;
+	font-size: 13.5px;
+	font-weight: 700;
+	text-decoration: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	transition: all 0.2s ease;
+	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+}
+
+.ifs-educore-subnav-pill:hover {
+	background: #f8fafc;
+	color: #00523c;
+	border-color: #94a3b8;
+}
+
+.ifs-educore-subnav-pill.is-active {
+	background: #00523c;
+	color: #ffffff;
+	border-color: #00523c;
+	box-shadow: 0 4px 12px rgba(0, 82, 60, 0.2);
+}
+
+.ifs-educore-filter-top-bar {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 16px;
+	padding: 20px 24px;
+	margin-bottom: 24px;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 16px;
+	box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.03);
+}
+
+.ifs-educore-filter-controls-group {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex-wrap: wrap;
+}
+
+.ifs-educore-filter-select,
+.ifs-educore-filter-input {
+	height: 40px;
+	padding: 0 12px;
+	background: #f8fafc;
+	border: 1.5px solid #cbd5e1;
+	border-radius: 8px;
+	font-size: 13.5px;
+	color: #0f172a;
+	outline: none;
+	transition: all 0.2s ease;
+}
+
+.ifs-educore-filter-select:focus,
+.ifs-educore-filter-input:focus {
+	border-color: #00523c;
+	background: #ffffff;
+	box-shadow: 0 0 0 3px rgba(0, 82, 60, 0.12);
+}
+
+.ifs-educore-btn-print-sheet {
+	background: #00523c;
+	color: #ffffff;
+	border: none;
+	height: 40px;
+	padding: 0 20px;
+	border-radius: 8px;
+	font-size: 13.5px;
+	font-weight: 700;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	box-shadow: 0 4px 12px rgba(0, 82, 60, 0.2);
+	transition: background 0.2s ease;
+}
+
+.ifs-educore-btn-print-sheet:hover {
+	background: #047857;
+}
+
+.ifs-educore-report-mode-segmented {
+	display: inline-flex;
+	background: #f1f5f9;
+	border: 1px solid #cbd5e1;
+	border-radius: 10px;
+	padding: 4px;
+	gap: 4px;
+}
+
+.ifs-educore-report-mode-input {
+	display: none;
+}
+
+.ifs-educore-report-mode-pill {
+	padding: 8px 16px;
+	border-radius: 8px;
+	font-size: 13px;
+	font-weight: 700;
+	color: #475569;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	transition: all 0.2s ease;
+	user-select: none;
+}
+
+.ifs-educore-report-mode-input:checked + .ifs-educore-report-mode-pill {
+	background: #ffffff;
+	color: #00523c;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.ifs-educore-attendance-reports-root .ifs-educore-bento-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 16px;
+	padding: 28px;
+	box-shadow: 0 4px 20px -4px rgba(0, 0, 0, 0.03);
+	box-sizing: border-box;
+	margin-bottom: 24px;
+}
+
+.ifs-official-sheet-container {
+	background: #ffffff;
+	border: 1px solid #cbd5e1;
+	border-radius: 16px;
+	padding: 40px;
+	box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05);
+	max-width: 900px;
+	margin: 0 auto;
+	box-sizing: border-box;
+}
+
+.ifs-official-header {
+	text-align: center;
+	border-bottom: 2px solid #0f172a;
+	padding-bottom: 14px;
+	margin-bottom: 20px;
+}
+
+.ifs-official-logo {
+	max-height: 55px;
+	object-fit: contain;
+	margin-bottom: 6px;
+}
+
+.ifs-official-school-tagline {
+	font-size: 11px;
+	font-weight: 700;
+	color: #64748b;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+}
+
+.ifs-official-school-title {
+	font-size: 22px;
+	font-weight: 900;
+	color: #0f172a;
+	margin: 4px 0;
+}
+
+.ifs-official-school-contact {
+	font-size: 11.5px;
+	color: #475569;
+	margin: 0;
+	font-weight: 600;
+}
+
+.ifs-official-meta-strip {
+	display: flex;
+	justify-content: space-between;
+	font-size: 13px;
+	font-weight: 700;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	padding: 8px 14px;
+	border-radius: 8px;
+	margin-bottom: 20px;
+}
+
+.ifs-official-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 12.5px;
+	margin-bottom: 24px;
+}
+
+.ifs-official-table th,
+.ifs-official-table td {
+	border: 1px solid #cbd5e1;
+	padding: 8px 12px;
+}
+
+.ifs-official-table th {
+	background: #f1f5f9;
+	font-weight: 800;
+	color: #1e293b;
+}
+
+.ifs-official-summary-box {
+	display: flex;
+	justify-content: space-around;
+	background: #f0fdf4;
+	border: 1.5px solid #bbf7d0;
+	border-radius: 10px;
+	padding: 14px;
+	font-size: 14px;
+	font-weight: 800;
+	color: #065f46;
+	margin-bottom: 40px;
+}
+
+.ifs-official-sig-row {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 50px;
+	padding-top: 10px;
+}
+
+.ifs-official-sig-block {
+	text-align: center;
+	font-size: 12px;
+	font-weight: 700;
+	color: #0f172a;
+	border-top: 1px dashed #94a3b8;
+	padding-top: 6px;
+	width: 180px;
+}
+
+@media print {
+	.no-print {
+		display: none !important;
+	}
+	body,
+	.ifs-educore-attendance-reports-root {
+		background: #fff !important;
+		padding: 0 !important;
+	}
+	.ifs-official-sheet-container {
+		border: none !important;
+		box-shadow: none !important;
+		padding: 0 !important;
+		max-width: 100% !important;
+	}
+}

@@ -1,0 +1,631 @@
+/* ==========================================================================
+   1. Accounting Sub-Navigation & Router Layout (accounting-tab.php)
+   ========================================================================== */
+.ifs-educore-acct-nav-root {
+	font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	color: #0f172a;
+}
+
+.ifs-educore-acct-nav-root .ifs-educore-top-nav-wrapper {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 16px;
+	padding: 16px 20px;
+	margin-bottom: 24px;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 16px;
+	box-shadow: 0 4px 15px -3px rgba(0, 0, 0, 0.03);
+}
+
+.ifs-educore-acct-nav-root .ifs-educore-nav-button-group {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	flex-wrap: wrap;
+}
+
+.ifs-educore-acct-nav-root .ifs-educore-nav-link {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 9px 18px;
+	border-radius: 10px;
+	font-size: 13.5px;
+	font-weight: 700;
+	text-decoration: none;
+	transition: all 0.2s ease-in-out;
+	border: 1px solid transparent;
+}
+
+.ifs-educore-acct-nav-root .ifs-educore-nav-link .dashicons {
+	font-size: 18px;
+	width: 18px;
+	height: 18px;
+}
+
+.ifs-educore-acct-nav-root .ifs-educore-nav-link-inactive {
+	color: #64748b;
+	background: #f8fafc;
+	border-color: #e2e8f0;
+}
+
+.ifs-educore-acct-nav-root .ifs-educore-nav-link-inactive:hover {
+	color: #00523c;
+	background: #f0fdf4;
+	border-color: #a7f3d0;
+}
+
+.ifs-educore-acct-nav-root .ifs-educore-nav-link-active {
+	color: #ffffff !important;
+	background: #00523c !important;
+	border-color: #00523c !important;
+	box-shadow: 0 4px 12px rgba(0, 106, 78, 0.2);
+}
+
+.ifs-educore-acct-nav-root .ifs-educore-nav-link-active .dashicons {
+	color: #a7f3d0 !important;
+}
+
+.ifs-educore-voucher-badge {
+	background: #f0fdf4;
+	color: #047857;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 5px 12px;
+	border-radius: 20px;
+	border: 1px solid #bbf7d0;
+	margin-right: 10px;
+	display: inline-flex;
+	align-items: center;
+}
+
+.ifs-educore-assigned-context-pill {
+	background: #ecfdf5;
+	border: 1px solid #a7f3d0;
+	color: #065f46;
+	font-size: 12px;
+	font-weight: 700;
+	padding: 6px 14px;
+	border-radius: 20px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.ifs-educore-acct-nav-root .ifs-educore-notice-card {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-left: 4px solid #00523c;
+	color: #334155;
+	padding: 16px 20px;
+	border-radius: 10px;
+	font-size: 13.5px;
+	font-weight: 600;
+}
+
+.ifs-educore-acct-nav-root .ifs-educore-module-viewport-container {
+	width: 100%;
+}
+
+@media print {
+	.no-print {
+		display: none !important;
+	}
+}
+
+/* ==========================================================================
+   2. General Accounting & Financial Ledger List View (accounting-list.php)
+   ========================================================================== */
+.ifs-educore-action-btn-sm.view {
+	background: #f0fdf4;
+	color: #047857;
+	border: 1px solid #bbf7d0;
+}
+
+.ifs-educore-action-btn-sm.view:hover {
+	background: #00523c;
+	color: #ffffff;
+	border-color: #00523c;
+}
+
+.ifs-educore-acct-container .ifs-educore-dt-footer-layout {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	padding: 12px 18px;
+	margin-top: 18px;
+	font-size: 13px;
+	font-weight: 600;
+	color: #475569;
+}
+
+.ifs-educore-acct-container .ifs-educore-pagination-btn {
+	height: 34px;
+	padding: 0 14px;
+	background: #f1f5f9;
+	color: #334155;
+	border: 1px solid #cbd5e1;
+	border-radius: 8px;
+	font-size: 12.5px;
+	font-weight: 700;
+	text-decoration: none;
+	display: inline-flex;
+	align-items: center;
+}
+
+.ifs-educore-acct-container .ifs-educore-pagination-btn:hover:not(.is-disabled) {
+	background: #e2e8f0;
+	color: #0f172a;
+}
+
+.ifs-educore-acct-container .ifs-educore-pagination-btn.is-disabled {
+	opacity: 0.5;
+	pointer-events: none;
+}
+
+/* ==========================================================================
+   3. Voucher Add / Edit Form & Double-Entry Matrix (accounting-add.php)
+   ========================================================================== */
+.ifs-educore-add-acct-container {
+	max-width: 1040px;
+	margin: 15px 0 40px 0;
+	font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.ifs-educore-add-acct-container .ifs-educore-header-bar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	margin-bottom: 18px;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.ifs-educore-back-btn {
+	background: #ffffff;
+	border: 1.5px solid #cbd5e1;
+	color: #334155;
+	text-decoration: none;
+	padding: 8px 16px;
+	border-radius: 8px;
+	font-weight: 700;
+	font-size: 13px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	transition: all 0.2s ease;
+}
+
+.ifs-educore-back-btn:hover {
+	background: #f8fafc;
+	color: #00523c;
+	border-color: #00523c;
+}
+
+.ifs-educore-add-acct-container .ifs-educore-bento-card {
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 14px;
+	padding: 28px;
+	box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+	box-sizing: border-box;
+}
+
+.ifs-educore-card-title-group {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	border-bottom: 1.5px solid #f1f5f9;
+	padding-bottom: 14px;
+	margin-bottom: 22px;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.ifs-educore-card-title {
+	margin: 0;
+	font-size: 17px;
+	font-weight: 800;
+	color: #0f172a;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.ifs-educore-live-summary-box {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	background: #f8fafc;
+	border: 1.5px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 16px 20px;
+	margin-bottom: 24px;
+}
+
+.ifs-educore-add-acct-container .ifs-educore-form-grid {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 18px;
+}
+
+.ifs-educore-add-acct-container .ifs-educore-form-group {
+	display: flex;
+	flex-direction: column;
+}
+
+.ifs-educore-add-acct-container .ifs-educore-form-group.span-2 {
+	grid-column: span 2;
+}
+
+.ifs-educore-add-acct-container .ifs-educore-form-group.full-width {
+	grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+	.ifs-educore-add-acct-container .ifs-educore-form-grid {
+		grid-template-columns: 1fr;
+	}
+	.ifs-educore-add-acct-container .ifs-educore-form-group.span-2,
+	.ifs-educore-add-acct-container .ifs-educore-form-group.full-width {
+		grid-column: span 1;
+	}
+}
+
+.ifs-educore-add-acct-container .ifs-educore-form-label {
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #475569;
+	text-transform: capitalize;
+	letter-spacing: 0.4px;
+	margin-bottom: 8px;
+	display: block;
+}
+
+.ifs-educore-input-field,
+.ifs-educore-select-field,
+.ifs-educore-textarea-field {
+	width: 100% !important;
+	height: 42px !important;
+	padding: 0 14px !important;
+	border: 1.5px solid #cbd5e1 !important;
+	border-radius: 9px !important;
+	font-size: 13.5px !important;
+	font-weight: 600 !important;
+	color: #0f172a !important;
+	background-color: #ffffff !important;
+	box-sizing: border-box !important;
+	outline: none !important;
+	transition: all 0.2s ease !important;
+}
+
+.ifs-educore-select-field {
+	padding-right: 34px !important;
+	background-image: url('data:image/svg+xml;utf8,<svg fill="%2364748b" height="20" viewBox="0 0 24 24" width="20" xmlns="http://www.w3.org/2000/svg"><path d="M7 10l5 5 5-5z"/></svg>') !important;
+	background-repeat: no-repeat !important;
+	background-position: right 10px center !important;
+	appearance: none !important;
+	-webkit-appearance: none !important;
+	cursor: pointer;
+}
+
+.ifs-educore-textarea-field {
+	height: auto !important;
+	min-height: 90px !important;
+	padding: 12px 14px !important;
+	resize: vertical;
+}
+
+.ifs-educore-input-field:focus,
+.ifs-educore-select-field:focus,
+.ifs-educore-textarea-field:focus {
+	border-color: #00523c !important;
+	box-shadow: 0 0 0 3px rgba(0, 82, 60, 0.12) !important;
+}
+
+.ifs-educore-select-field.type-income-active {
+	border-color: #059669 !important;
+	color: #047857 !important;
+	background-color: #f0fdf4 !important;
+}
+
+.ifs-educore-select-field.type-expense-active {
+	border-color: #dc2626 !important;
+	color: #b91c1c !important;
+	background-color: #fef2f2 !important;
+}
+
+.ifs-educore-quick-chips {
+	display: flex;
+	gap: 6px;
+	margin-top: 8px;
+	flex-wrap: wrap;
+}
+
+.ifs-educore-chip-btn {
+	background: #f1f5f9;
+	border: 1px solid #cbd5e1;
+	color: #334155;
+	padding: 3px 10px;
+	border-radius: 6px;
+	font-size: 11.5px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: all 0.15s ease;
+}
+
+.ifs-educore-chip-btn:hover {
+	background: #00523c;
+	color: #ffffff;
+	border-color: #00523c;
+}
+
+.ifs-educore-amount-words {
+	font-size: 11.5px;
+	font-weight: 700;
+	color: #059669;
+	margin-top: 6px;
+	font-style: italic;
+}
+
+.ifs-educore-add-acct-container .ifs-educore-btn-submit {
+	background: #00523c;
+	color: #ffffff;
+	border: none;
+	padding: 12px 26px;
+	border-radius: 9px;
+	font-weight: 800;
+	font-size: 14px;
+	cursor: pointer;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	box-shadow: 0 4px 14px rgba(0, 82, 60, 0.2);
+	transition: background 0.2s ease;
+}
+
+.ifs-educore-add-acct-container .ifs-educore-btn-submit:hover {
+	background: #047857;
+}
+
+.ifs-educore-add-acct-container .ifs-educore-alert-error {
+	background: #fef2f2;
+	border: 1px solid #fecaca;
+	color: #dc2626;
+	padding: 12px 16px;
+	border-radius: 9px;
+	font-weight: 700;
+	margin-bottom: 20px;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.ifs-journal-mode-box {
+	display: none;
+	background: #f8fafc;
+	border: 1.5px dashed #cbd5e1;
+	border-radius: 10px;
+	padding: 16px;
+	margin-bottom: 18px;
+}
+
+.ifs-journal-mode-box.is-active {
+	display: block;
+}
+
+/* ==========================================================================
+   4. Standalone Single Financial Voucher View (accounting-view.php)
+   ========================================================================== */
+.ifs-acct-view-wrapper {
+	max-width: 1000px;
+	margin: 15px 0 40px 0;
+	font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.ifs-acct-view-top-bar {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 12px;
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	padding: 14px 20px;
+	border-radius: 12px;
+	margin-bottom: 20px;
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.02);
+}
+
+.ifs-acct-btn-back {
+	text-decoration: none;
+	color: #475569;
+	font-weight: 700;
+	font-size: 13px;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	transition: color 0.15s ease;
+}
+
+.ifs-acct-btn-back:hover {
+	color: #00523c;
+}
+
+.ifs-acct-btn-edit {
+	background: #00523c;
+	color: #ffffff !important;
+	text-decoration: none;
+	padding: 8px 18px;
+	border-radius: 8px;
+	font-weight: 700;
+	font-size: 13px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	box-shadow: 0 2px 8px rgba(0, 82, 60, 0.2);
+	transition: all 0.2s ease;
+}
+
+.ifs-acct-btn-edit:hover {
+	background: #047857;
+	transform: translateY(-1px);
+}
+
+.ifs-acct-btn-print {
+	background: #f8fafc;
+	color: #334155 !important;
+	border: 1px solid #cbd5e1;
+	text-decoration: none;
+	padding: 7px 16px;
+	border-radius: 8px;
+	font-weight: 700;
+	font-size: 13px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	cursor: pointer;
+	transition: all 0.15s ease;
+}
+
+.ifs-acct-btn-print:hover {
+	background: #e2e8f0;
+	color: #0f172a !important;
+}
+
+.ifs-acct-voucher-sheet {
+	background: #ffffff;
+	border: 1.5px solid #cbd5e1;
+	border-radius: 14px;
+	padding: 36px;
+	box-shadow: 0 10px 25px rgba(0, 0, 0, 0.04);
+	box-sizing: border-box;
+	position: relative;
+}
+
+.ifs-acct-voucher-header {
+	text-align: center;
+	border-bottom: 2.5px solid #0f172a;
+	padding-bottom: 16px;
+	margin-bottom: 24px;
+}
+
+.ifs-acct-brand-row {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 12px;
+}
+
+.ifs-acct-logo-img {
+	max-height: 48px;
+	object-fit: contain;
+}
+
+.ifs-acct-school-title {
+	margin: 0;
+	font-size: 24px;
+	font-weight: 900;
+	text-transform: capitalize;
+	letter-spacing: -0.3px;
+	color: #0f172a;
+}
+
+.ifs-acct-meta-strip {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+	gap: 12px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	padding: 14px 18px;
+	border-radius: 10px;
+	margin-bottom: 24px;
+}
+
+.ifs-acct-meta-item label {
+	font-size: 11px;
+	font-weight: 800;
+	color: #64748b;
+	text-transform: capitalize;
+	display: block;
+	margin-bottom: 2px;
+}
+
+.ifs-acct-meta-item span {
+	font-size: 14px;
+	font-weight: 800;
+	color: #0f172a;
+}
+
+.ifs-acct-bento-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+	gap: 16px;
+	margin-bottom: 24px;
+}
+
+.ifs-acct-bento-card {
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-radius: 10px;
+	padding: 16px 18px;
+}
+
+.ifs-acct-bento-card.highlight {
+	background: #f0fdf4;
+	border-color: #bbf7d0;
+}
+
+.ifs-acct-bento-card.highlight-exp {
+	background: #fef2f2;
+	border-color: #fecaca;
+}
+
+.ifs-acct-sign-row {
+	display: flex;
+	justify-content: space-between;
+	margin-top: 60px;
+	padding: 0 10px;
+}
+
+.ifs-acct-sign-col {
+	text-align: center;
+	width: 200px;
+}
+
+.ifs-acct-sign-line {
+	border-top: 1.5px dashed #64748b;
+	padding-top: 6px;
+	font-size: 12px;
+	font-weight: 700;
+	color: #334155;
+}
+
+@media print {
+	#adminmenuwrap,
+	#adminmenuback,
+	#wpadminbar,
+	#wpfooter,
+	.no-print {
+		display: none !important;
+	}
+	body,
+	.ifs-acct-view-wrapper {
+		background: transparent !important;
+		padding: 0 !important;
+		margin: 0 !important;
+		width: 100% !important;
+	}
+	.ifs-acct-voucher-sheet {
+		border: none !important;
+		box-shadow: none !important;
+		padding: 0 !important;
+	}
+}
