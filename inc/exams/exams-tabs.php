@@ -28,6 +28,32 @@ function educore_exams_user_can_access() {
 }
 
 /**
+ * Pre-load all Exams sub-modules so their AJAX handlers (`wp_ajax_*`) are always registered.
+ */
+function educore_load_exams_submodules() {
+	$exam_dir = defined( 'EDUCORE_PATH' ) ? EDUCORE_PATH . 'inc/exams/' : plugin_dir_path( __FILE__ );
+
+	$module_groups = array(
+		array( 'exam-list.php', 'exams-list.php', 'exams-list-view.php' ),
+		array( 'exam-add-edit.php', 'exams-add-edit.php' ),
+		array( 'exam-routine.php', 'exams-routine.php' ),
+		array( 'exam-questions.php' ),
+		array( 'exam-view.php', 'exams-view.php' ),
+	);
+
+	foreach ( $module_groups as $candidates ) {
+		foreach ( $candidates as $filename ) {
+			$filepath = $exam_dir . $filename;
+			if ( file_exists( $filepath ) ) {
+				require_once $filepath;
+				break;
+			}
+		}
+	}
+}
+educore_load_exams_submodules();
+
+/**
  * Render Examinations Sub-Navigation and Route Viewports
  */
 function educore_exams_tab() {
@@ -35,7 +61,10 @@ function educore_exams_tab() {
 		wp_die( esc_html__( 'You do not have sufficient permissions to access the examinations module.', 'ifsedu-school-management' ) );
 	}
 
-	$allowed_sub_tabs = array( 'list', 'add', 'edit', 'view', 'routine', 'questions' );
+	$is_admin         = current_user_can( 'manage_options' );
+	$allowed_sub_tabs = $is_admin
+		? array( 'list', 'add', 'edit', 'view', 'routine', 'questions' )
+		: array( 'list', 'view', 'routine', 'questions' );
 
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended
 	$raw_sub_tab = isset( $_GET['sub'] ) ? sanitize_key( wp_unslash( $_GET['sub'] ) ) : 'list';
@@ -89,11 +118,13 @@ function educore_exams_tab() {
 					<?php esc_html_e( 'All Examinations', 'ifsedu-school-management' ); ?>
 				</a>
 
-				<a href="<?php echo esc_url( $add_exam_url ); ?>" 
-				   class="dpt-nav-link <?php echo ( 'add' === $sub_tab || 'edit' === $sub_tab ) ? 'dpt-nav-link-active' : 'dpt-nav-link-inactive'; ?>">
-					<span class="dashicons dashicons-plus-alt2"></span>
-					<?php esc_html_e( 'Add Examination', 'ifsedu-school-management' ); ?>
-				</a>
+				<?php if ( $is_admin ) : ?>
+					<a href="<?php echo esc_url( $add_exam_url ); ?>" 
+					   class="dpt-nav-link <?php echo ( 'add' === $sub_tab || 'edit' === $sub_tab ) ? 'dpt-nav-link-active' : 'dpt-nav-link-inactive'; ?>">
+						<span class="dashicons dashicons-plus-alt2"></span>
+						<?php esc_html_e( 'Add Examination', 'ifsedu-school-management' ); ?>
+					</a>
+				<?php endif; ?>
 
 				<a href="<?php echo esc_url( $exam_routine_url ); ?>" 
 				   class="dpt-nav-link <?php echo ( 'routine' === $sub_tab ) ? 'dpt-nav-link-active' : 'dpt-nav-link-inactive'; ?>">
@@ -122,20 +153,8 @@ function educore_exams_tab() {
 		<!-- Viewport Loader -->
 		<div class="dpt-module-viewport-container">
 			<?php
-			$exam_dir = defined( 'EDUCORE_PATH' ) ? EDUCORE_PATH . 'inc/exams/' : plugin_dir_path( __FILE__ ) . 'exams/';
-
 			switch ( $sub_tab ) {
 				case 'view':
-					$view_files = array(
-						$exam_dir . 'exam-view.php',
-						$exam_dir . 'exams-view.php',
-					);
-					foreach ( $view_files as $file ) {
-						if ( file_exists( $file ) ) {
-							require_once $file;
-							break;
-						}
-					}
 					if ( function_exists( 'educore_exam_single_view' ) ) {
 						educore_exam_single_view();
 					} elseif ( function_exists( 'educore_exam_view' ) ) {
@@ -145,34 +164,16 @@ function educore_exams_tab() {
 
 				case 'add':
 				case 'edit':
-					$add_edit_files = array(
-						$exam_dir . 'exam-add-edit.php',
-						$exam_dir . 'exams-add-edit.php',
-					);
-					foreach ( $add_edit_files as $file ) {
-						if ( file_exists( $file ) ) {
-							require_once $file;
-							break;
+					if ( $is_admin ) {
+						if ( function_exists( 'educore_exam_add_edit_view' ) ) {
+							educore_exam_add_edit_view();
+						} elseif ( function_exists( 'educore_exams_add_view' ) ) {
+							educore_exams_add_view();
 						}
-					}
-					if ( function_exists( 'educore_exam_add_edit_view' ) ) {
-						educore_exam_add_edit_view();
-					} elseif ( function_exists( 'educore_exams_add_view' ) ) {
-						educore_exams_add_view();
 					}
 					break;
 
 				case 'routine':
-					$routine_files = array(
-						$exam_dir . 'exam-routine.php',
-						$exam_dir . 'exams-routine.php',
-					);
-					foreach ( $routine_files as $file ) {
-						if ( file_exists( $file ) ) {
-							require_once $file;
-							break;
-						}
-					}
 					if ( function_exists( 'educore_exam_routine_view' ) ) {
 						educore_exam_routine_view();
 					} elseif ( function_exists( 'educore_exams_routine_view' ) ) {
@@ -181,15 +182,6 @@ function educore_exams_tab() {
 					break;
 
 				case 'questions':
-					$question_files = array(
-						$exam_dir . 'exam-questions.php',
-					);
-					foreach ( $question_files as $file ) {
-						if ( file_exists( $file ) ) {
-							require_once $file;
-							break;
-						}
-					}
 					if ( function_exists( 'educore_exam_questions_view' ) ) {
 						educore_exam_questions_view();
 					} elseif ( function_exists( 'educore_exam_question_generator_view' ) ) {
@@ -201,17 +193,6 @@ function educore_exams_tab() {
 
 				case 'list':
 				default:
-					$list_files = array(
-						$exam_dir . 'exam-list.php',
-						$exam_dir . 'exams-list.php',
-						$exam_dir . 'exams-list-view.php',
-					);
-					foreach ( $list_files as $file ) {
-						if ( file_exists( $file ) ) {
-							require_once $file;
-							break;
-						}
-					}
 					if ( function_exists( 'educore_exam_list_view' ) ) {
 						educore_exam_list_view();
 					} elseif ( function_exists( 'educore_exams_list_view' ) ) {

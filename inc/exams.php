@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Enqueue Exams Module CSS & JS (exams.css & exams.js)
  */
 function educore_enqueue_exams_module_assets( $hook ) {
-	if ( strpos( $hook, 'school_management_system' ) === false ) {
+	if ( strpos( (string) $hook, 'school_management_system' ) === false ) {
 		return;
 	}
 
@@ -55,7 +55,9 @@ add_action( 'admin_enqueue_scripts', 'educore_enqueue_exams_module_assets' );
 /**
  * Load Exams Router & Sub-Modules
  */
-$educore_exams_file_path = plugin_dir_path( __FILE__ ) . 'exams/exams-tabs.php';
+$educore_exams_file_path = defined( 'EDUCORE_PATH' )
+	? EDUCORE_PATH . 'inc/exams/exams-tabs.php'
+	: plugin_dir_path( __FILE__ ) . 'exams/exams-tabs.php';
 
 if ( file_exists( $educore_exams_file_path ) ) {
 	require_once $educore_exams_file_path;

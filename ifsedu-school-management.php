@@ -28,6 +28,20 @@ if ( file_exists( $educore_db_config ) ) {
 	register_activation_hook( __FILE__, 'educore_execute_database_migration' );
 }
 
+/**
+ * Ensure database schema stays up-to-date across plugin updates without manual reactivation.
+ */
+function educore_check_database_version() {
+	if ( function_exists( 'educore_execute_database_migration' ) ) {
+		$installed_ver = get_option( 'educore_db_version', '0' );
+		if ( version_compare( $installed_ver, EDUCORE_VERSION, '<' ) ) {
+			educore_execute_database_migration();
+			update_option( 'educore_db_version', EDUCORE_VERSION );
+		}
+	}
+}
+add_action( 'plugins_loaded', 'educore_check_database_version' );
+
 $educore_menu_config = EDUCORE_PATH . 'config/menu.php';
 if ( file_exists( $educore_menu_config ) ) {
 	require_once $educore_menu_config;
@@ -138,7 +152,7 @@ function educore_get_allowed_svg_html() {
  * 4. Styles & Dynamic Assets Loading Processor
  */
 function educore_enqueue_admin_assets( $hook ) {
-	if ( strpos( $hook, 'school_management_system' ) === false ) {
+	if ( strpos( (string) $hook, 'school_management_system' ) === false ) {
 		return;
 	}
 
@@ -160,9 +174,13 @@ add_action( 'admin_enqueue_scripts', 'educore_enqueue_admin_assets' );
  */
 function educore_log_activity( $action_description ) {
 	global $wpdb;
+
+	$table_name   = $wpdb->prefix . 'sms_audit_logs';
 	$current_user = wp_get_current_user();
-	$user_id      = ( $current_user && $current_user->exists() ) ? $current_user->ID : 0;
-	$user_role    = ( $current_user && $current_user->exists() ) ? implode( ', ', (array) $current_user->roles ) : 'guest';
+	$user_id      = ( $current_user && $current_user->exists() ) ? absint( $current_user->ID ) : 0;
+	$user_role    = ( $current_user && $current_user->exists() && ! empty( $current_user->roles ) )
+		? sanitize_text_field( implode( ', ', (array) $current_user->roles ) )
+		: 'guest';
 
 	$ip_address = '0.0.0.0';
 	if ( ! empty( $_SERVER['REMOTE_ADDR'] ) ) {
@@ -174,7 +192,7 @@ function educore_log_activity( $action_description ) {
 
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$wpdb->insert(
-		$wpdb->prefix . 'sms_audit_logs',
+		$table_name,
 		array(
 			'user_id'          => $user_id,
 			'user_role'        => $user_role,
@@ -192,7 +210,7 @@ function educore_log_activity( $action_description ) {
  */
 function educore_inject_dashboard_white_label_layout() {
 	$screen = get_current_screen();
-	if ( $screen && strpos( $screen->id, 'school_management_system' ) !== false ) {
+	if ( $screen && strpos( (string) $screen->id, 'school_management_system' ) !== false ) {
 		?>
 		<style>
 		#wpadminbar, #adminmenu, #adminmenuback, #adminmenuwrap, #wpfooter { 
@@ -396,8 +414,26 @@ function educore_inject_dashboard_white_label_layout() {
 		}
 
 		@media print {
-			.educore-sidebar-container, .no-print { display: none !important; }
-			.educore-right-box { padding: 0 !important; background: #ffffff !important; }
+			html, body.wp-admin {
+				background: #ffffff !important;
+				margin: 0 !important;
+				padding: 0 !important;
+				overflow: visible !important;
+			}
+			.educore-sidebar-container, .no-print, .notice, .updated, .error { 
+				display: none !important; 
+			}
+			.school-management-system {
+				display: block !important;
+				min-height: auto !important;
+			}
+			.educore-right-box { 
+				padding: 0 !important; 
+				margin: 0 !important;
+				background: #ffffff !important; 
+				display: block !important;
+				width: 100% !important;
+			}
 		}
 		</style>
 		<?php
@@ -418,7 +454,7 @@ add_action( 'wp_logout', 'educore_handle_secure_logout_redirection' );
  * 8. Enhanced White-Label Login Page
  */
 function educore_apply_white_label_login_styles() {
-	$custom_logo_url = plugin_dir_url( __FILE__ ) . 'assets/img/logo.png';
+	$custom_logo_url = EDUCORE_URL . 'assets/img/logo.png';
 	?>
 	<style type="text/css">
 		body.login { 
@@ -577,7 +613,11 @@ function educore_validate_mathematical_captcha( $user, $username, $password ) {
 		return new WP_Error( 'authentication_failed', __( '<strong>ERROR</strong>: Security verification failed. Please try again.', 'ifsedu-school-management' ) );
 	}
 
-	list( $correct_answer, $timestamp ) = explode( '|', $payload );
+	if ( strpos( $payload, '|' ) === false ) {
+		return new WP_Error( 'authentication_failed', __( '<strong>ERROR</strong>: Invalid security verification payload.', 'ifsedu-school-management' ) );
+	}
+
+	list( $correct_answer, $timestamp ) = explode( '|', $payload, 2 );
 
 	if ( ( time() - intval( $timestamp ) ) > 600 ) {
 		return new WP_Error( 'authentication_failed', __( '<strong>ERROR</strong>: Security question expired. Please refresh and try again.', 'ifsedu-school-management' ) );
@@ -609,7 +649,7 @@ add_filter( 'login_redirect', 'educore_custom_login_redirect', 10, 3 );
  * 11. Restrict Non-Admin Users & Lock Custom Roles to School ERP
  */
 function educore_restrict_backend_access() {
-	if ( ! is_user_logged_in() || wp_doing_ajax() ) {
+	if ( ! is_user_logged_in() || wp_doing_ajax() || wp_doing_cron() ) {
 		return;
 	}
 

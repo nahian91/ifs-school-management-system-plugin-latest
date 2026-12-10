@@ -31,7 +31,7 @@ function educore_exam_ensure_weightage_columns( $table_exams ) {
 	}
 	$col_j = $wpdb->get_results( $wpdb->prepare( "SHOW COLUMNS FROM `{$table_exams}` LIKE %s", 'term_weights_json' ) );
 	if ( empty( $col_j ) ) {
-		$wpdb->query( "ALTER TABLE `{$table_exams}` ADD COLUMN term_weights_json LONGTEXT DEFAULT '' NOT NULL AFTER enable_term_contrib" );
+		$wpdb->query( "ALTER TABLE `{$table_exams}` ADD COLUMN term_weights_json LONGTEXT DEFAULT NULL AFTER enable_term_contrib" );
 	}
 	// phpcs:enable
 
@@ -42,8 +42,7 @@ function educore_exam_ensure_weightage_columns( $table_exams ) {
  * Render Add/Edit Examination Scheme View & Handle Form Submission
  */
 function educore_exam_add_edit_view() {
-	$can_access = function_exists( 'educore_exams_user_can_access' ) ? educore_exams_user_can_access() : current_user_can( 'manage_options' );
-	if ( ! $can_access ) {
+	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_die(
 			esc_html__( 'You do not have sufficient permissions to configure examinations.', 'ifsedu-school-management' ),
 			403
@@ -200,14 +199,45 @@ function educore_exam_add_edit_view() {
 		$enable_term_contrib = isset( $_POST['enable_term_contrib'] ) ? 'yes' : 'no';
 		$status              = isset( $_POST['status'] ) ? sanitize_text_field( wp_unslash( $_POST['status'] ) ) : 'Upcoming';
 
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
-		$raw_term_weights       = ( isset( $_POST['term_weights'] ) && is_array( $_POST['term_weights'] ) ) ? wp_unslash( $_POST['term_weights'] ) : array();
+		// Support both parallel arrays (term_exam_ids[] / term_percentages[]) and legacy nested array format.
 		$sanitized_term_weights = array();
-		foreach ( $raw_term_weights as $tw_item ) {
-			$t_id  = isset( $tw_item['exam_id'] ) ? absint( $tw_item['exam_id'] ) : 0;
-			$t_pct = isset( $tw_item['percentage'] ) ? floatval( $tw_item['percentage'] ) : 0.00;
-			if ( $t_id > 0 && $t_pct > 0 ) {
-				$sanitized_term_weights[ $t_id ] = $t_pct;
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$raw_term_ids  = ( isset( $_POST['term_exam_ids'] ) && is_array( $_POST['term_exam_ids'] ) ) ? array_map( 'absint', wp_unslash( $_POST['term_exam_ids'] ) ) : array();
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+		$raw_term_pcts = ( isset( $_POST['term_percentages'] ) && is_array( $_POST['term_percentages'] ) ) ? array_map( 'floatval', wp_unslash( $_POST['term_percentages'] ) ) : array();
+
+		if ( ! empty( $raw_term_ids ) ) {
+			foreach ( $raw_term_ids as $idx => $t_id ) {
+				$t_pct = isset( $raw_term_pcts[ $idx ] ) ? (float) $raw_term_pcts[ $idx ] : 0.00;
+				if ( $t_id > 0 && $t_pct > 0 ) {
+					$sanitized_term_weights[ $t_id ] = $t_pct;
+				}
+			}
+		} elseif ( isset( $_POST['term_weights'] ) && is_array( $_POST['term_weights'] ) ) {
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$raw_term_weights = wp_unslash( $_POST['term_weights'] );
+			$collected_ids    = array();
+			$collected_pcts   = array();
+			foreach ( $raw_term_weights as $tw_item ) {
+				if ( isset( $tw_item['exam_id'] ) && isset( $tw_item['percentage'] ) ) {
+					$t_id  = absint( $tw_item['exam_id'] );
+					$t_pct = floatval( $tw_item['percentage'] );
+					if ( $t_id > 0 && $t_pct > 0 ) {
+						$sanitized_term_weights[ $t_id ] = $t_pct;
+					}
+				} elseif ( isset( $tw_item['exam_id'] ) ) {
+					$collected_ids[] = absint( $tw_item['exam_id'] );
+				} elseif ( isset( $tw_item['percentage'] ) ) {
+					$collected_pcts[] = floatval( $tw_item['percentage'] );
+				}
+			}
+			if ( ! empty( $collected_ids ) ) {
+				foreach ( $collected_ids as $idx => $t_id ) {
+					$t_pct = $collected_pcts[ $idx ] ?? 0.00;
+					if ( $t_id > 0 && $t_pct > 0 ) {
+						$sanitized_term_weights[ $t_id ] = $t_pct;
+					}
+				}
 			}
 		}
 		$term_weights_json = wp_json_encode( $sanitized_term_weights );
@@ -431,7 +461,7 @@ function educore_exam_add_edit_view() {
 							foreach ( $term_weights_saved as $s_ex_id => $s_pct ) {
 								?>
 								<div class="ifs-term-repeater-row">
-									<select name="term_weights[][exam_id]" class="ifs-educore-select-field" style="flex:2;">
+									<select name="term_exam_ids[]" class="ifs-educore-select-field" style="flex:2;">
 										<option value=""><?php esc_html_e( '-- Select Exam --', 'ifsedu-school-management' ); ?></option>
 										<?php
 										foreach ( $all_existing_exams as $ex_item ) :
@@ -445,7 +475,7 @@ function educore_exam_add_edit_view() {
 										<?php endforeach; ?>
 									</select>
 									<div style="flex:1; display:flex; align-items:center; gap:6px;">
-										<input type="number" step="0.01" min="0" max="100" name="term_weights[][percentage]" class="ifs-educore-input-field term-weight-input" value="<?php echo esc_attr( (string) $s_pct ); ?>" placeholder="10">
+										<input type="number" step="0.01" min="0" max="100" name="term_percentages[]" class="ifs-educore-input-field term-weight-input" value="<?php echo esc_attr( (string) $s_pct ); ?>" placeholder="10">
 										<span style="font-weight:700; color:#475569;">%</span>
 									</div>
 									<button type="button" class="ifs-class-btn-toggle btn-remove-term-row" style="background:#fee2e2; color:#b91c1c; border-color:#fca5a5;">
@@ -677,7 +707,7 @@ function educore_exam_add_edit_view() {
 
 	<script type="text/template" id="termRowTemplate">
 		<div class="ifs-term-repeater-row">
-			<select name="term_weights[][exam_id]" class="ifs-educore-select-field" style="flex:2;">
+			<select name="term_exam_ids[]" class="ifs-educore-select-field" style="flex:2;">
 				<option value=""><?php esc_html_e( '-- Select Exam --', 'ifsedu-school-management' ); ?></option>
 				<?php
 				foreach ( $all_existing_exams as $ex_item ) :
@@ -689,7 +719,7 @@ function educore_exam_add_edit_view() {
 				<?php endforeach; ?>
 			</select>
 			<div style="flex:1; display:flex; align-items:center; gap:6px;">
-				<input type="number" step="0.01" min="0" max="100" name="term_weights[][percentage]" class="ifs-educore-input-field term-weight-input" value="10" placeholder="10">
+				<input type="number" step="0.01" min="0" max="100" name="term_percentages[]" class="ifs-educore-input-field term-weight-input" value="10" placeholder="10">
 				<span style="font-weight:700; color:#475569;">%</span>
 			</div>
 			<button type="button" class="ifs-class-btn-toggle btn-remove-term-row" style="background:#fee2e2; color:#b91c1c; border-color:#fca5a5;">

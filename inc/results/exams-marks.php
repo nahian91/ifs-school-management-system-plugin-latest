@@ -37,10 +37,69 @@ if ( ! function_exists( 'educore_marks_user_can_access' ) ) {
 	 * Check whether current user is authorized for marks entry & grading.
 	 */
 	function educore_marks_user_can_access(): bool {
-		if ( function_exists( 'educore_report_user_can_access' ) ) {
-			return educore_report_user_can_access();
+		if ( current_user_can( 'manage_options' ) ) {
+			return true;
 		}
-		return current_user_can( 'manage_options' );
+		if ( function_exists( 'educore_has_access' ) && educore_has_access( array( 'teacher', 'staff', 'operator', 'instructor', 'academic_coordinator' ) ) ) {
+			return true;
+		}
+		global $wpdb;
+		$current_user = wp_get_current_user();
+		if ( ! $current_user || ! $current_user->exists() ) {
+			return false;
+		}
+		$table_staff = educore_marks_get_table( 'staff' );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		if ( ! empty( $current_user->user_email ) ) {
+			$staff_id = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s) LIMIT 1',
+					$table_staff,
+					'Active',
+					$current_user->ID,
+					$current_user->user_email
+				)
+			);
+		} else {
+			$staff_id = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status = %s AND wp_user_id = %d LIMIT 1',
+					$table_staff,
+					'Active',
+					$current_user->ID
+				)
+			);
+		}
+		// phpcs:enable
+		return $staff_id > 0;
+	}
+}
+
+if ( ! function_exists( 'educore_ensure_results_schema_columns' ) ) {
+	/**
+	 * Ensure `section_name` and `component_marks` columns exist on `sms_results` so inserts never fail.
+	 */
+	function educore_ensure_results_schema_columns(): void {
+		static $checked = false;
+		if ( $checked ) {
+			return;
+		}
+		$checked = true;
+
+		global $wpdb;
+		$table_results = educore_marks_get_table( 'results' );
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$has_section = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM `{$table_results}` LIKE %s", 'section_name' ) );
+		if ( empty( $has_section ) ) {
+			$wpdb->query( "ALTER TABLE `{$table_results}` ADD COLUMN `section_name` varchar(50) DEFAULT '' NOT NULL AFTER `class_name`" );
+		}
+
+		$has_comp = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM `{$table_results}` LIKE %s", 'component_marks' ) );
+		if ( empty( $has_comp ) ) {
+			$wpdb->query( "ALTER TABLE `{$table_results}` ADD COLUMN `component_marks` longtext DEFAULT NULL AFTER `practical_marks`" );
+		}
+		// phpcs:enable
 	}
 }
 
@@ -74,6 +133,7 @@ function ifs_educore_get_classes_by_exam_marks_handler(): void {
 		wp_send_json_success( array() );
 	}
 
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$raw_exam_classes = $wpdb->get_var( $wpdb->prepare( 'SELECT class_name FROM %i WHERE id = %d LIMIT 1', $table_exams, $exam_id ) );
 	if ( empty( $raw_exam_classes ) ) {
 		wp_send_json_success( array() );
@@ -90,16 +150,26 @@ function ifs_educore_get_classes_by_exam_marks_handler(): void {
 	}
 
 	if ( ! $is_admin ) {
-		$teacher_id = (int) $wpdb->get_var(
-			$wpdb->prepare(
-				'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s OR full_name = %s) LIMIT 1',
-				$table_staff,
-				'Active',
-				$current_user->ID,
-				$current_user->user_email,
-				$current_user->display_name
-			)
-		);
+		if ( ! empty( $current_user->user_email ) ) {
+			$teacher_id = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s) LIMIT 1',
+					$table_staff,
+					'Active',
+					$current_user->ID,
+					$current_user->user_email
+				)
+			);
+		} else {
+			$teacher_id = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status = %s AND wp_user_id = %d LIMIT 1',
+					$table_staff,
+					'Active',
+					$current_user->ID
+				)
+			);
+		}
 
 		if ( $teacher_id > 0 ) {
 			$teacher_classes = $wpdb->get_col(
@@ -116,6 +186,7 @@ function ifs_educore_get_classes_by_exam_marks_handler(): void {
 			$exam_classes    = array_intersect( $exam_classes, array_map( 'trim', (array) $teacher_classes ) );
 		}
 	}
+	// phpcs:enable
 
 	$exam_classes = array_values( array_unique( array_filter( $exam_classes ) ) );
 
@@ -160,17 +231,28 @@ function ifs_educore_get_sections_by_class_marks_handler(): void {
 		wp_send_json_success( array() );
 	}
 
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	if ( ! $is_admin ) {
-		$teacher_id = (int) $wpdb->get_var(
-			$wpdb->prepare(
-				'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s OR full_name = %s) LIMIT 1',
-				$table_staff,
-				'Active',
-				$current_user->ID,
-				$current_user->user_email,
-				$current_user->display_name
-			)
-		);
+		if ( ! empty( $current_user->user_email ) ) {
+			$teacher_id = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s) LIMIT 1',
+					$table_staff,
+					'Active',
+					$current_user->ID,
+					$current_user->user_email
+				)
+			);
+		} else {
+			$teacher_id = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status = %s AND wp_user_id = %d LIMIT 1',
+					$table_staff,
+					'Active',
+					$current_user->ID
+				)
+			);
+		}
 
 		if ( $teacher_id > 0 ) {
 			$sections = $wpdb->get_col(
@@ -199,6 +281,7 @@ function ifs_educore_get_sections_by_class_marks_handler(): void {
 			''
 		)
 	);
+	// phpcs:enable
 
 	wp_send_json_success( is_array( $sections ) ? $sections : array() );
 }
@@ -215,11 +298,15 @@ function ifs_educore_get_subjects_for_marks_matrix_handler(): void {
 	}
 
 	global $wpdb;
-	$table_exams    = educore_marks_get_table( 'exams' );
-	$table_subjects = educore_marks_get_table( 'subjects' );
-	$table_units    = educore_marks_get_table( 'academic_units' );
-	$table_results  = educore_marks_get_table( 'results' );
-	$table_students = educore_marks_get_table( 'students' );
+	$current_user           = wp_get_current_user();
+	$is_admin               = current_user_can( 'manage_options' ) || in_array( 'administrator', (array) $current_user->roles, true );
+	$table_exams            = educore_marks_get_table( 'exams' );
+	$table_subjects         = educore_marks_get_table( 'subjects' );
+	$table_units            = educore_marks_get_table( 'academic_units' );
+	$table_results          = educore_marks_get_table( 'results' );
+	$table_students         = educore_marks_get_table( 'students' );
+	$table_staff            = educore_marks_get_table( 'staff' );
+	$table_teacher_subjects = educore_marks_get_table( 'teacher_subjects' );
 
 	// phpcs:disable WordPress.Security.NonceVerification.Missing
 	$exam_id      = isset( $_POST['exam_id'] ) ? absint( wp_unslash( $_POST['exam_id'] ) ) : 0;
@@ -231,6 +318,7 @@ function ifs_educore_get_subjects_for_marks_matrix_handler(): void {
 		wp_send_json_success( array() );
 	}
 
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$exam_subject_ids = array();
 	if ( $exam_id > 0 ) {
 		$subject_json = $wpdb->get_var( $wpdb->prepare( 'SELECT subject_ids FROM %i WHERE id = %d LIMIT 1', $table_exams, $exam_id ) );
@@ -243,35 +331,64 @@ function ifs_educore_get_subjects_for_marks_matrix_handler(): void {
 	}
 
 	$subjects = array();
-	if ( ! empty( $section_name ) ) {
-		$subjects = $wpdb->get_results(
+	if ( ! $is_admin ) {
+		$teacher_id = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				'SELECT DISTINCT s.id, s.subject_name, s.subject_code, s.subject_order, s.total_marks, s.pass_marks, s.cq_marks, s.cq_pass, s.mcq_marks, s.mcq_pass, s.practical_marks, s.practical_pass, s.breakdown_data 
-				 FROM %i s 
-				 INNER JOIN %i u ON s.class_id = u.id 
-				 WHERE u.class_name = %s AND u.section_name = %s 
-				 ORDER BY s.subject_order ASC, s.subject_name ASC',
-				$table_subjects,
-				$table_units,
-				$class_name,
-				$section_name
+				'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s) LIMIT 1',
+				$table_staff,
+				'Active',
+				$current_user->ID,
+				(string) $current_user->user_email
 			)
 		);
-	}
+		if ( $teacher_id > 0 ) {
+			$subjects = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT DISTINCT s.id, s.subject_name, s.subject_code, s.subject_order, s.total_marks, s.pass_marks, s.cq_marks, s.cq_pass, s.mcq_marks, s.mcq_pass, s.practical_marks, s.practical_pass, s.breakdown_data 
+					 FROM %i ts
+					 INNER JOIN %i s ON ts.subject_id = s.id 
+					 INNER JOIN %i u ON ts.class_id = u.id 
+					 WHERE ts.teacher_id = %d AND u.class_name = %s 
+					 ORDER BY s.subject_order ASC, s.subject_name ASC',
+					$table_teacher_subjects,
+					$table_subjects,
+					$table_units,
+					$teacher_id,
+					$class_name
+				)
+			);
+		}
+	} else {
+		if ( ! empty( $section_name ) ) {
+			$subjects = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT DISTINCT s.id, s.subject_name, s.subject_code, s.subject_order, s.total_marks, s.pass_marks, s.cq_marks, s.cq_pass, s.mcq_marks, s.mcq_pass, s.practical_marks, s.practical_pass, s.breakdown_data 
+					 FROM %i s 
+					 INNER JOIN %i u ON s.class_id = u.id 
+					 WHERE u.class_name = %s AND u.section_name = %s 
+					 ORDER BY s.subject_order ASC, s.subject_name ASC',
+					$table_subjects,
+					$table_units,
+					$class_name,
+					$section_name
+				)
+			);
+		}
 
-	if ( empty( $subjects ) ) {
-		$subjects = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT DISTINCT s.id, s.subject_name, s.subject_code, s.subject_order, s.total_marks, s.pass_marks, s.cq_marks, s.cq_pass, s.mcq_marks, s.mcq_pass, s.practical_marks, s.practical_pass, s.breakdown_data 
-				 FROM %i s 
-				 INNER JOIN %i u ON s.class_id = u.id 
-				 WHERE u.class_name = %s 
-				 ORDER BY s.subject_order ASC, s.subject_name ASC',
-				$table_subjects,
-				$table_units,
-				$class_name
-			)
-		);
+		if ( empty( $subjects ) ) {
+			$subjects = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT DISTINCT s.id, s.subject_name, s.subject_code, s.subject_order, s.total_marks, s.pass_marks, s.cq_marks, s.cq_pass, s.mcq_marks, s.mcq_pass, s.practical_marks, s.practical_pass, s.breakdown_data 
+					 FROM %i s 
+					 INNER JOIN %i u ON s.class_id = u.id 
+					 WHERE u.class_name = %s 
+					 ORDER BY s.subject_order ASC, s.subject_name ASC',
+					$table_subjects,
+					$table_units,
+					$class_name
+				)
+			);
+		}
 	}
 
 	if ( ! empty( $exam_subject_ids ) && ! empty( $subjects ) ) {
@@ -335,6 +452,7 @@ function ifs_educore_get_subjects_for_marks_matrix_handler(): void {
 			}
 		}
 	}
+	// phpcs:enable
 
 	$unique_subjects = array();
 	$seen_sub_names  = array();
@@ -403,6 +521,8 @@ function educore_exams_marks_view(): void {
 		);
 	}
 
+	educore_ensure_results_schema_columns();
+
 	$table_students         = educore_marks_get_table( 'students' );
 	$table_exams            = educore_marks_get_table( 'exams' );
 	$table_results          = educore_marks_get_table( 'results' );
@@ -422,6 +542,9 @@ function educore_exams_marks_view(): void {
 	$filter_subject = isset( $_REQUEST['subject_name'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['subject_name'] ) ) : '';
 	// phpcs:enable
 
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$has_exam_att_table = ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_exam_att ) ) === $table_exam_att );
+
 	$class_order_rows = $wpdb->get_results( $wpdb->prepare( 'SELECT class_name, MIN(sort_order) as min_sort FROM %i GROUP BY class_name', $table_units ) );
 	$class_order_map  = array();
 	if ( ! empty( $class_order_rows ) ) {
@@ -435,16 +558,26 @@ function educore_exams_marks_view(): void {
 	$teacher_id               = 0;
 
 	if ( ! $is_admin ) {
-		$teacher_id = (int) $wpdb->get_var(
-			$wpdb->prepare(
-				'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s OR full_name = %s) LIMIT 1',
-				$table_staff,
-				'Active',
-				$current_user->ID,
-				$current_user->user_email,
-				$current_user->display_name
-			)
-		);
+		if ( ! empty( $current_user->user_email ) ) {
+			$teacher_id = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s) LIMIT 1',
+					$table_staff,
+					'Active',
+					$current_user->ID,
+					$current_user->user_email
+				)
+			);
+		} else {
+			$teacher_id = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status = %s AND wp_user_id = %d LIMIT 1',
+					$table_staff,
+					'Active',
+					$current_user->ID
+				)
+			);
+		}
 
 		if ( $teacher_id > 0 ) {
 			$allocations = $wpdb->get_results(
@@ -516,19 +649,39 @@ function educore_exams_marks_view(): void {
 			$saved_count = 0;
 			if ( $filter_exam > 0 && ! empty( $filter_class ) && ! empty( $filter_subject ) ) {
 
-				$live_att_check = array();
-				$att_rows_check = $wpdb->get_results(
+				$live_att_check     = array();
+				$enforce_exam_att   = false;
+				if ( $has_exam_att_table ) {
+					$att_rows_check = $wpdb->get_results(
+						$wpdb->prepare(
+							'SELECT student_id, status FROM %i WHERE exam_id = %d AND class_name = %s AND subject_name = %s',
+							$table_exam_att,
+							$filter_exam,
+							$filter_class,
+							$filter_subject
+						)
+					);
+					if ( ! empty( $att_rows_check ) ) {
+						$enforce_exam_att = true;
+						foreach ( $att_rows_check as $ar ) {
+							$live_att_check[ (int) $ar->student_id ] = (string) $ar->status;
+						}
+					}
+				}
+
+				// Batch load existing result IDs to avoid N+1 SELECT queries inside the student loop.
+				$existing_res_map = array();
+				$existing_rows    = $wpdb->get_results(
 					$wpdb->prepare(
-						'SELECT student_id, status FROM %i WHERE exam_id = %d AND class_name = %s AND subject_name = %s',
-						$table_exam_att,
+						'SELECT id, student_id FROM %i WHERE exam_id = %d AND subject_name = %s',
+						$table_results,
 						$filter_exam,
-						$filter_class,
 						$filter_subject
 					)
 				);
-				if ( ! empty( $att_rows_check ) ) {
-					foreach ( $att_rows_check as $ar ) {
-						$live_att_check[ (int) $ar->student_id ] = (string) $ar->status;
+				if ( ! empty( $existing_rows ) ) {
+					foreach ( $existing_rows as $er ) {
+						$existing_res_map[ (int) $er->student_id ] = (int) $er->id;
 					}
 				}
 
@@ -547,20 +700,20 @@ function educore_exams_marks_view(): void {
 							continue;
 						}
 
-						if ( ! isset( $live_att_check[ $s_id_int ] ) ) {
+						if ( $enforce_exam_att && ! isset( $live_att_check[ $s_id_int ] ) ) {
 							continue;
 						}
 
-						$is_absent_db = ( 'Absent' === $live_att_check[ $s_id_int ] );
+						$is_absent_db = ( $enforce_exam_att && isset( $live_att_check[ $s_id_int ] ) && 'Absent' === $live_att_check[ $s_id_int ] );
 						if ( $is_absent_db ) {
-							$obtained  = 0.00;
+							$obtained   = 0.00;
 							$has_failed = false;
-							$grade     = 'A';
-							$gpa       = 0.00;
-							$cq_val    = 0.00;
-							$mcq_val   = 0.00;
-							$pr_val    = 0.00;
-							$comp_json = '';
+							$grade      = 'A';
+							$gpa        = 0.00;
+							$cq_val     = 0.00;
+							$mcq_val    = 0.00;
+							$pr_val     = 0.00;
+							$comp_json  = '';
 						} else {
 							$obtained   = 0.00;
 							$has_failed = false;
@@ -572,13 +725,15 @@ function educore_exams_marks_view(): void {
 
 							if ( $is_custom_breakdown && isset( $custom_student_vals[ $s_id_int ] ) && is_array( $custom_student_vals[ $s_id_int ] ) ) {
 								$comp_saved_data = array();
+								$has_custom_any  = false;
 								foreach ( $custom_student_vals[ $s_id_int ] as $comp_k => $comp_val ) {
 									if ( '' === trim( (string) $comp_val ) ) {
 										continue;
 									}
-									$c_val  = (float) $comp_val;
-									$c_max  = isset( $custom_comp_totals[ $comp_k ] ) ? (float) $custom_comp_totals[ $comp_k ] : 100.00;
-									$c_pass = isset( $custom_comp_passes[ $comp_k ] ) ? (float) $custom_comp_passes[ $comp_k ] : 0.00;
+									$has_custom_any = true;
+									$c_val          = (float) $comp_val;
+									$c_max          = isset( $custom_comp_totals[ $comp_k ] ) ? (float) $custom_comp_totals[ $comp_k ] : 100.00;
+									$c_pass         = isset( $custom_comp_passes[ $comp_k ] ) ? (float) $custom_comp_passes[ $comp_k ] : 0.00;
 
 									$c_val_clamped = max( 0.00, min( $c_val, $c_max ) );
 									$obtained     += $c_val_clamped;
@@ -588,6 +743,9 @@ function educore_exams_marks_view(): void {
 									}
 
 									$comp_saved_data[ sanitize_text_field( (string) $comp_k ) ] = $c_val_clamped;
+								}
+								if ( ! $has_custom_any && ! isset( $existing_res_map[ $s_id_int ] ) ) {
+									continue;
 								}
 								$comp_json = wp_json_encode( $comp_saved_data );
 								$obtained  = min( $obtained, $total_marks );
@@ -610,6 +768,9 @@ function educore_exams_marks_view(): void {
 								}
 
 								if ( ! $has_any_input ) {
+									if ( ! isset( $existing_res_map[ $s_id_int ] ) ) {
+										continue;
+									}
 									$cq_val  = 0.00;
 									$mcq_val = 0.00;
 									$pr_val  = 0.00;
@@ -642,15 +803,7 @@ function educore_exams_marks_view(): void {
 							}
 						}
 
-						$existing_id = (int) $wpdb->get_var(
-							$wpdb->prepare(
-								'SELECT id FROM %i WHERE exam_id = %d AND student_id = %d AND subject_name = %s LIMIT 1',
-								$table_results,
-								$filter_exam,
-								$s_id_int,
-								$filter_subject
-							)
-						);
+						$existing_id = $existing_res_map[ $s_id_int ] ?? 0;
 
 						$data = array(
 							'exam_id'         => $filter_exam,
@@ -666,9 +819,10 @@ function educore_exams_marks_view(): void {
 							'component_marks' => $comp_json,
 							'grade'           => $grade,
 							'gpa'             => $gpa,
+							'evaluated_by'    => absint( $current_user->ID ),
 						);
 
-						$format = array( '%d', '%d', '%s', '%s', '%s', '%f', '%f', '%f', '%f', '%f', '%s', '%s', '%f' );
+						$format = array( '%d', '%d', '%s', '%s', '%s', '%f', '%f', '%f', '%f', '%f', '%s', '%s', '%f', '%d' );
 
 						// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
 						if ( $existing_id > 0 ) {
@@ -952,9 +1106,10 @@ function educore_exams_marks_view(): void {
 	$pr_lim    = $active_subject_obj ? (float) $active_subject_obj->practical_marks : 0.00;
 	$pr_p_lim  = $active_subject_obj ? (float) $active_subject_obj->practical_pass : 0.00;
 
-	$students_list = array();
-	$saved_marks   = array();
-	$exam_att_map  = array();
+	$students_list    = array();
+	$saved_marks      = array();
+	$exam_att_map     = array();
+	$enforce_exam_att = false;
 
 	if ( $filter_exam > 0 && ! empty( $filter_class ) && ! empty( $filter_subject ) ) {
 		if ( ! empty( $filter_section ) ) {
@@ -1001,21 +1156,25 @@ function educore_exams_marks_view(): void {
 			$saved_marks = $existing_results;
 		}
 
-		$exam_att_rows = $wpdb->get_results(
-			$wpdb->prepare(
-				'SELECT student_id, status FROM %i WHERE exam_id = %d AND class_name = %s AND subject_name = %s',
-				$table_exam_att,
-				$filter_exam,
-				$filter_class,
-				$filter_subject
-			)
-		);
-		if ( ! empty( $exam_att_rows ) ) {
-			foreach ( $exam_att_rows as $ear ) {
-				$exam_att_map[ (int) $ear->student_id ] = (string) $ear->status;
+		if ( $has_exam_att_table ) {
+			$exam_att_rows = $wpdb->get_results(
+				$wpdb->prepare(
+					'SELECT student_id, status FROM %i WHERE exam_id = %d AND class_name = %s AND subject_name = %s',
+					$table_exam_att,
+					$filter_exam,
+					$filter_class,
+					$filter_subject
+				)
+			);
+			if ( ! empty( $exam_att_rows ) ) {
+				$enforce_exam_att = true;
+				foreach ( $exam_att_rows as $ear ) {
+					$exam_att_map[ (int) $ear->student_id ] = (string) $ear->status;
+				}
 			}
 		}
 	}
+	// phpcs:enable
 
 	$marks_nonce = wp_create_nonce( 'ifs_educore_marks_nonce' );
 	$storage_key = 'educore_marks_draft_' . $filter_exam . '_' . sanitize_key( $filter_class ) . '_' . sanitize_key( $filter_section ) . '_' . sanitize_key( $filter_subject );
@@ -1246,9 +1405,9 @@ function educore_exams_marks_view(): void {
 										$student_internal_id = absint( (int) $s->id );
 										$curr_res            = $saved_marks[ $student_internal_id ] ?? null;
 
-										$exam_att_status = $exam_att_map[ $student_internal_id ] ?? '';
-										$is_absent       = ( 'Absent' === $exam_att_status );
-										$is_unrecorded   = ( '' === $exam_att_status );
+										$exam_att_status = $enforce_exam_att ? ( $exam_att_map[ $student_internal_id ] ?? '' ) : 'Present';
+										$is_absent       = ( $enforce_exam_att && 'Absent' === $exam_att_status );
+										$is_unrecorded   = ( $enforce_exam_att && '' === $exam_att_status );
 
 										if ( $is_absent ) {
 											$curr_tot = '0.00';

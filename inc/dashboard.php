@@ -36,21 +36,11 @@ function educore_dashboard_view() {
 		return;
 	}
 
-	// Determine current user's primary permission key based on WordPress capabilities/roles.
-	$user_role_key = 'student';
-	if ( in_array( 'teacher', $roles, true ) || in_array( 'instructor', $roles, true ) || current_user_can( 'edit_posts' ) ) {
-		$user_role_key = 'teacher';
-	} elseif ( in_array( 'accountant', $roles, true ) ) {
-		$user_role_key = 'accountant';
-	} elseif ( in_array( 'staff', $roles, true ) ) {
-		$user_role_key = 'staff';
-	}
-
-	// Route based on role.
-	if ( 'teacher' === $user_role_key ) {
-		educore_teacher_dashboard_view( $current_user );
-	} elseif ( 'accountant' === $user_role_key ) {
+	// 2. Specific ERP Roles check before generic fallbacks.
+	if ( in_array( 'accountant', $roles, true ) ) {
 		educore_accountant_dashboard_view( $current_user );
+	} elseif ( in_array( 'teacher', $roles, true ) || in_array( 'instructor', $roles, true ) ) {
+		educore_teacher_dashboard_view( $current_user );
 	} else {
 		educore_student_guardian_dashboard_view( $current_user );
 	}
@@ -68,27 +58,37 @@ function educore_dashboard_render_hero_profile( $user, $role_title, $extra_meta 
 	$custom_avatar = '';
 	$designation   = '';
 	$display_name  = $user->display_name;
+	$user_email    = ! empty( $user->user_email ) ? $user->user_email : '';
 
 	// 1. Resolve Profile Details from Staff Table.
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$staff_row = $wpdb->get_row(
-		$wpdb->prepare(
-			"SELECT full_name, designation, profile_image FROM `{$table_staff}` WHERE wp_user_id = %d OR email = %s LIMIT 1",
-			$user->ID,
-			$user->user_email
-		)
-	);
+	if ( ! empty( $user_email ) ) {
+		$staff_row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT full_name, designation, profile_image FROM `{$table_staff}` WHERE wp_user_id = %d OR email = %s LIMIT 1",
+				$user->ID,
+				$user_email
+			)
+		);
+	} else {
+		$staff_row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT full_name, designation, profile_image FROM `{$table_staff}` WHERE wp_user_id = %d LIMIT 1",
+				$user->ID
+			)
+		);
+	}
 
 	if ( $staff_row ) {
 		$display_name  = ! empty( $staff_row->full_name ) ? $staff_row->full_name : $display_name;
 		$designation   = $staff_row->designation;
 		$custom_avatar = $staff_row->profile_image;
-	} else {
+	} elseif ( ! empty( $user_email ) ) {
 		// 2. Resolve Profile Details from Student Table.
 		$student_row = $wpdb->get_row(
 			$wpdb->prepare(
 				"SELECT full_name, photo_url, class_name, section_name, roll_no FROM `{$table_students}` WHERE student_email = %s LIMIT 1",
-				$user->user_email
+				$user_email
 			)
 		);
 		if ( $student_row ) {
@@ -182,76 +182,118 @@ function educore_admin_dashboard_view( $user ) {
 	$table_attendance = $wpdb->prefix . 'sms_attendance';
 	$table_notices    = $wpdb->prefix . 'sms_notices';
 
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	// Single optimized query for student counts (scales fast for 5,000+ students).
-	$student_stats   = $wpdb->get_row(
-		"SELECT 
-			COUNT(id) AS total_students,
-			SUM(CASE WHEN gender IN ('Male', 'M') THEN 1 ELSE 0 END) AS male_students
-		 FROM `{$table_students}` WHERE status = 'Active'"
-	);
-	$total_students  = $student_stats ? (int) $student_stats->total_students : 0;
-	$male_students   = $student_stats ? (int) $student_stats->male_students : 0;
-	$female_students = max( 0, $total_students - $male_students );
-
-	$total_teachers = (int) $wpdb->get_var( "SELECT COUNT(id) FROM `{$table_staff}` WHERE status = 'Active'" );
-
 	$today_date     = current_time( 'Y-m-d' );
-	$today_start_dt = $today_date . ' 00:00:00';
-	$today_end_dt   = $today_date . ' 23:59:59';
+	$cache_key      = 'educore_admin_dash_metrics_' . $today_date;
+	$force_refresh  = isset( $_GET['refresh_metrics'] ) && '1' === sanitize_key( wp_unslash( $_GET['refresh_metrics'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$cached_metrics = $force_refresh ? false : get_transient( $cache_key );
 
-	$present_today  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(id) FROM `{$table_attendance}` WHERE attendance_date = %s AND status = 'Present'", $today_date ) );
-	$attendance_pct = $total_students > 0 ? round( ( $present_today / $total_students ) * 100 ) : 0;
-	$absent_today   = max( 0, $total_students - $present_today );
-
-	$month_start_dt = current_time( 'Y-m-01' ) . ' 00:00:00';
-	$month_end_dt   = current_time( 'Y-m-t' ) . ' 23:59:59';
-	$month_start    = current_time( 'Y-m-01' );
-	$month_end      = current_time( 'Y-m-t' );
-
-	// Index-friendly range query on payment_date.
-	$fee_summary = $wpdb->get_row(
-		$wpdb->prepare(
+	if ( false === $cached_metrics || ! is_array( $cached_metrics ) ) {
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		// Single optimized query for student counts (scales fast for 5,000+ students).
+		$student_stats   = $wpdb->get_row(
 			"SELECT 
-				SUM(CASE WHEN payment_date BETWEEN %s AND %s THEN paid_amount ELSE 0 END) AS today_collection,
-				SUM(CASE WHEN payment_date BETWEEN %s AND %s THEN paid_amount ELSE 0 END) AS month_collection,
-				SUM(CASE WHEN due_amount > 0 THEN due_amount ELSE 0 END) AS pending_dues
-			 FROM `{$table_fees}`",
-			$today_start_dt,
-			$today_end_dt,
-			$month_start_dt,
-			$month_end_dt
-		)
-	);
+				COUNT(id) AS total_students,
+				SUM(CASE WHEN gender IN ('Male', 'M') THEN 1 ELSE 0 END) AS male_students
+			 FROM `{$table_students}` WHERE status = 'Active'"
+		);
+		$total_students  = $student_stats ? (int) $student_stats->total_students : 0;
+		$male_students   = $student_stats ? (int) $student_stats->male_students : 0;
+		$female_students = max( 0, $total_students - $male_students );
 
-	$today_fee_collection = $fee_summary ? (float) $fee_summary->today_collection : 0.0;
-	$month_collections    = $fee_summary ? (float) $fee_summary->month_collection : 0.0;
-	$pending_receivables  = $fee_summary ? (float) $fee_summary->pending_dues : 0.0;
+		$total_teachers = (int) $wpdb->get_var( "SELECT COUNT(id) FROM `{$table_staff}` WHERE status = 'Active'" );
 
-	$month_expenses     = (float) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(amount) FROM `{$table_accounting}` WHERE entry_type = 'Expense' AND entry_date BETWEEN %s AND %s", $month_start, $month_end ) );
-	$net_operating_cash = $month_collections - $month_expenses;
+		$today_start_dt = $today_date . ' 00:00:00';
+		$today_end_dt   = $today_date . ' 23:59:59';
 
-	$exams_count = (int) $wpdb->get_var( "SELECT COUNT(id) FROM `{$table_exams}`" );
+		$present_today  = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(id) FROM `{$table_attendance}` WHERE attendance_date = %s AND status = 'Present'", $today_date ) );
+		$attendance_pct = $total_students > 0 ? round( ( $present_today / $total_students ) * 100 ) : 0;
+		$absent_today   = max( 0, $total_students - $present_today );
 
-	$recent_ledger = $wpdb->get_results( "SELECT invoice_id, fee_type, payment_method, payment_date, paid_amount FROM `{$table_fees}` ORDER BY id DESC LIMIT 5" );
+		$month_start_dt = current_time( 'Y-m-01' ) . ' 00:00:00';
+		$month_end_dt   = current_time( 'Y-m-t' ) . ' 23:59:59';
+		$month_start    = current_time( 'Y-m-01' );
+		$month_end      = current_time( 'Y-m-t' );
 
-	$class_attendance_summary = $wpdb->get_results(
-		$wpdb->prepare(
-			"SELECT 
-				s.class_name,
-				COUNT(s.id) as total_enrolled,
-				SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END) as present_count
-			 FROM `{$table_students}` s
-			 LEFT JOIN `{$table_attendance}` a 
-				ON s.id = a.student_id AND a.attendance_date = %s
-			 WHERE s.status = 'Active'
-			 GROUP BY s.class_name
-			 ORDER BY CAST(s.class_name AS UNSIGNED) ASC, s.class_name ASC
-			 LIMIT 5",
-			$today_date
-		)
-	);
+		// Index-friendly range query on payment_date.
+		$fee_summary = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT 
+					SUM(CASE WHEN payment_date BETWEEN %s AND %s THEN paid_amount ELSE 0 END) AS today_collection,
+					SUM(CASE WHEN payment_date BETWEEN %s AND %s THEN paid_amount ELSE 0 END) AS month_collection,
+					SUM(CASE WHEN due_amount > 0 THEN due_amount ELSE 0 END) AS pending_dues
+				 FROM `{$table_fees}`",
+				$today_start_dt,
+				$today_end_dt,
+				$month_start_dt,
+				$month_end_dt
+			)
+		);
 
+		$today_fee_collection = $fee_summary ? (float) $fee_summary->today_collection : 0.0;
+		$month_collections    = $fee_summary ? (float) $fee_summary->month_collection : 0.0;
+		$pending_receivables  = $fee_summary ? (float) $fee_summary->pending_dues : 0.0;
+
+		$month_expenses     = (float) $wpdb->get_var( $wpdb->prepare( "SELECT SUM(amount) FROM `{$table_accounting}` WHERE entry_type = 'Expense' AND entry_date BETWEEN %s AND %s", $month_start, $month_end ) );
+		$net_operating_cash = $month_collections - $month_expenses;
+
+		$exams_count = (int) $wpdb->get_var( "SELECT COUNT(id) FROM `{$table_exams}`" );
+
+		$class_attendance_summary = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT 
+					s.class_name,
+					COUNT(s.id) as total_enrolled,
+					SUM(CASE WHEN a.status = 'Present' THEN 1 ELSE 0 END) as present_count
+				 FROM `{$table_students}` s
+				 LEFT JOIN `{$table_attendance}` a 
+					ON s.id = a.student_id AND a.attendance_date = %s
+				 WHERE s.status = 'Active'
+				 GROUP BY s.class_name
+				 ORDER BY CAST(s.class_name AS UNSIGNED) ASC, s.class_name ASC
+				 LIMIT 15",
+				$today_date
+			)
+		);
+		// phpcs:enable
+
+		$cached_metrics = array(
+			'total_students'           => $total_students,
+			'male_students'            => $male_students,
+			'female_students'          => $female_students,
+			'total_teachers'           => $total_teachers,
+			'present_today'            => $present_today,
+			'attendance_pct'           => $attendance_pct,
+			'absent_today'             => $absent_today,
+			'today_fee_collection'     => $today_fee_collection,
+			'month_collections'        => $month_collections,
+			'pending_receivables'      => $pending_receivables,
+			'month_expenses'           => $month_expenses,
+			'net_operating_cash'       => $net_operating_cash,
+			'exams_count'              => $exams_count,
+			'class_attendance_summary' => $class_attendance_summary,
+		);
+
+		set_transient( $cache_key, $cached_metrics, 2 * MINUTE_IN_SECONDS );
+	}
+
+	$total_students           = $cached_metrics['total_students'];
+	$male_students            = $cached_metrics['male_students'];
+	$female_students          = $cached_metrics['female_students'];
+	$total_teachers           = $cached_metrics['total_teachers'];
+	$present_today            = $cached_metrics['present_today'];
+	$attendance_pct           = $cached_metrics['attendance_pct'];
+	$absent_today             = $cached_metrics['absent_today'];
+	$today_fee_collection     = $cached_metrics['today_fee_collection'];
+	$month_collections        = $cached_metrics['month_collections'];
+	$pending_receivables      = $cached_metrics['pending_receivables'];
+	$month_expenses           = $cached_metrics['month_expenses'];
+	$net_operating_cash       = $cached_metrics['net_operating_cash'];
+	$exams_count              = $cached_metrics['exams_count'];
+	$class_attendance_summary = $cached_metrics['class_attendance_summary'];
+
+	// Lightweight indexed queries (always live).
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$recent_ledger        = $wpdb->get_results( "SELECT invoice_id, fee_type, payment_method, payment_date, paid_amount FROM `{$table_fees}` ORDER BY id DESC LIMIT 5" );
 	$upcoming_exams       = $wpdb->get_results( "SELECT id, exam_name, class_name, start_date FROM `{$table_exams}` ORDER BY id DESC LIMIT 4" );
 	$recent_admin_notices = $wpdb->get_results( "SELECT id, title, target_audience, event_date, publish_date, created_at FROM `{$table_notices}` ORDER BY id DESC LIMIT 4" );
 	// phpcs:enable
@@ -414,6 +456,9 @@ function educore_admin_dashboard_view( $user ) {
 							<span class="dashicons dashicons-admin-generic"></span>
 							<?php esc_html_e( 'Administrative Command Dock', 'ifsedu-school-management' ); ?>
 						</h3>
+						<a href="<?php echo esc_url( add_query_arg( 'refresh_metrics', '1' ) ); ?>" class="ifs-educore-view-all-link" title="<?php esc_attr_e( 'Sync Live Metrics', 'ifsedu-school-management' ); ?>">
+							&#x21bb; <?php esc_html_e( 'SYNC', 'ifsedu-school-management' ); ?>
+						</a>
 					</div>
 					<div class="ifs-educore-command-dock-grid">
 						<a href="<?php echo esc_url( admin_url( 'admin.php?page=school_management_system&tab=students&sub=add' ) ); ?>" class="ifs-educore-command-tile">
@@ -1079,16 +1124,19 @@ function educore_student_guardian_dashboard_view( $user ) {
 	$table_notices  = $wpdb->prefix . 'sms_notices';
 
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	$student = $wpdb->get_row(
-		$wpdb->prepare(
-			"SELECT student_id, full_name, class_name, section_name, roll_no FROM `{$table_students}` WHERE student_email = %s LIMIT 1",
-			$user->user_email
-		)
-	);
+	$student = null;
+	if ( ! empty( $user->user_email ) ) {
+		$student = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT student_id, full_name, class_name, section_name, roll_no FROM `{$table_students}` WHERE student_email = %s LIMIT 1",
+				$user->user_email
+			)
+		);
+	}
 
 	$student_notices = $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT id, title, event_date, publish_date FROM `{$table_notices}` WHERE target_audience IN (%s, %s) ORDER BY event_date DESC, id DESC LIMIT 4",
+			"SELECT id, title, event_date, publish_date, created_at FROM `{$table_notices}` WHERE target_audience IN (%s, %s) ORDER BY id DESC LIMIT 4",
 			'All',
 			'Students'
 		)
@@ -1119,7 +1167,7 @@ function educore_student_guardian_dashboard_view( $user ) {
 						<div>
 							<?php
 							foreach ( $student_notices as $n ) :
-								$n_raw_date       = ( ! empty( $n->event_date ) && '1970-01-01' !== $n->event_date ) ? $n->event_date : $n->publish_date;
+								$n_raw_date       = ( ! empty( $n->event_date ) && '1970-01-01' !== $n->event_date ) ? $n->event_date : ( ! empty( $n->publish_date ) ? $n->publish_date : $n->created_at );
 								$n_timestamp      = strtotime( $n_raw_date );
 								$n_date_formatted = $n_timestamp ? date_i18n( 'd M Y', $n_timestamp ) : '—';
 

@@ -165,7 +165,10 @@ function educore_render_dynamic_router_interface() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended
 	$action_param  = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
 	$sub_param     = isset( $_GET['sub'] ) ? sanitize_key( wp_unslash( $_GET['sub'] ) ) : '';
-	$is_print_mode = ( 'print' === $action_param ) || ( in_array( $sub_param, array( 'print', 'id_card', 'admit_card' ), true ) && isset( $_GET['print_mode'] ) );
+	$print_actions = array( 'print', 'id_card', 'admit_card', 'receipt', 'marksheet', 'invoice', 'testimonial', 'tc' );
+	$is_print_mode = in_array( $action_param, $print_actions, true )
+		|| ( in_array( $sub_param, $print_actions, true ) && isset( $_GET['print_mode'] ) )
+		|| isset( $_GET['print_mode'] );
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
 
 	global $wpdb;
@@ -245,6 +248,22 @@ function educore_render_dynamic_router_interface() {
 					<?php endforeach; ?>
 				</ul>
 			</aside>
+			<script>
+				(function() {
+					var sidebar = document.getElementById('educoreSidebar');
+					if (sidebar && localStorage.getItem('educore_sidebar_collapsed') === '1') {
+						sidebar.classList.add('collapsed');
+					}
+					var toggleBtn = document.getElementById('educoreToggleSidebar');
+					if (toggleBtn && sidebar) {
+						toggleBtn.addEventListener('click', function() {
+							setTimeout(function() {
+								localStorage.setItem('educore_sidebar_collapsed', sidebar.classList.contains('collapsed') ? '1' : '0');
+							}, 50);
+						});
+					}
+				})();
+			</script>
 		<?php endif; ?>
 
 		<main class="educore-right-box">
@@ -260,10 +279,12 @@ function educore_render_dynamic_router_interface() {
 			}
 			?>
 
-			<!-- Footer Copyright Section -->
-			<footer class="educore-dashboard-footer" style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #e2e8f0; text-align: center; color: #64748b; font-size: 13px;">
-				<p style="margin: 0;">&copy; <?php echo esc_html( gmdate( 'Y' ) ); ?> <?php esc_html_e( 'Copyright by Infinity flame soft', 'ifsedu-school-management' ); ?></p>
-			</footer>
+			<?php if ( ! $is_print_mode ) : ?>
+				<!-- Footer Copyright Section -->
+				<footer class="educore-dashboard-footer no-print" style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #e2e8f0; text-align: center; color: #64748b; font-size: 13px;">
+					<p style="margin: 0;">&copy; <?php echo esc_html( gmdate( 'Y' ) ); ?> <?php esc_html_e( 'Copyright by Infinity flame soft', 'ifsedu-school-management' ); ?></p>
+				</footer>
+			<?php endif; ?>
 		</main>
 	</div>
 	<?php

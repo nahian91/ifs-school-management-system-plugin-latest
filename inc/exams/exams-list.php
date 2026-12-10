@@ -15,12 +15,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 function educore_exam_list_view() {
 	global $wpdb;
 
-	$table_exams = $wpdb->prefix . 'sms_exams';
+	$table_exams        = $wpdb->prefix . 'sms_exams';
+	$table_results      = $wpdb->prefix . 'sms_results';
+	$table_exam_routine = $wpdb->prefix . 'sms_exam_routine';
 
 	$can_access = function_exists( 'educore_exams_user_can_access' ) ? educore_exams_user_can_access() : current_user_can( 'manage_options' );
 	if ( ! $can_access ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to manage examination schemes.', 'ifsedu-school-management' ) );
 	}
+
+	$is_admin = current_user_can( 'manage_options' );
 
 	$base_url = add_query_arg(
 		array(
@@ -31,23 +35,36 @@ function educore_exam_list_view() {
 		admin_url( 'admin.php' )
 	);
 
-	// Handle Delete Exam Action.
+	// Handle Delete Exam Action (Administrators only).
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended
 	$get_action = isset( $_GET['action'] ) ? sanitize_key( wp_unslash( $_GET['action'] ) ) : '';
 	$get_id     = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0;
 
-	if ( 'delete' === $get_action && $get_id > 0 ) {
+	if ( 'delete' === $get_action && $get_id > 0 && $is_admin ) {
 		if ( isset( $_GET['_wpnonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'delete_exam_' . $get_id ) ) {
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$wpdb->delete( $table_exams, array( 'id' => $get_id ), array( '%d' ) );
-			// phpcs:enable
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$has_results = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT COUNT(id) FROM %i WHERE exam_id = %d LIMIT 1',
+					$table_results,
+					$get_id
+				)
+			);
 
-			if ( function_exists( 'educore_log_activity' ) ) {
-				/* translators: %d: Exam ID */
-				educore_log_activity( sprintf( __( 'Deleted exam ID: %d', 'ifsedu-school-management' ), $get_id ) );
+			if ( $has_results > 0 ) {
+				$redirect_target = add_query_arg( array( 'status' => 'has_results' ), $base_url );
+			} else {
+				$wpdb->delete( $table_exams, array( 'id' => $get_id ), array( '%d' ) );
+				$wpdb->delete( $table_exam_routine, array( 'exam_id' => $get_id ), array( '%d' ) );
+
+				if ( function_exists( 'educore_log_activity' ) ) {
+					/* translators: %d: Exam ID */
+					educore_log_activity( sprintf( __( 'Deleted exam ID: %d', 'ifsedu-school-management' ), $get_id ) );
+				}
+
+				$redirect_target = add_query_arg( array( 'status' => 'deleted' ), $base_url );
 			}
-
-			$redirect_target = add_query_arg( array( 'status' => 'deleted' ), $base_url );
+			// phpcs:enable
 
 			if ( ! headers_sent() ) {
 				wp_safe_redirect( $redirect_target );
@@ -59,10 +76,15 @@ function educore_exam_list_view() {
 		}
 	}
 
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-	$exams = $wpdb->get_results( "SELECT * FROM `{$table_exams}` ORDER BY id DESC LIMIT 200" );
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$exams = $wpdb->get_results(
+		$wpdb->prepare(
+			'SELECT * FROM %i ORDER BY id DESC LIMIT 200',
+			$table_exams
+		)
+	);
 	// phpcs:enable
-	$status_msg = isset( $_GET['status'] ) ? sanitize_text_field( wp_unslash( $_GET['status'] ) ) : '';
+	$status_msg = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '';
 	// phpcs:enable
 	?>
 
@@ -70,8 +92,8 @@ function educore_exam_list_view() {
 
 		<!-- Status Alert Notification Bar -->
 		<?php if ( ! empty( $status_msg ) ) : ?>
-			<div class="ifs-educore-status-banner">
-				<span class="dashicons dashicons-yes-alt"></span>
+			<div class="ifs-educore-status-banner" style="<?php echo ( 'has_results' === $status_msg ) ? 'background:#fef2f2; border-color:#fecaca; color:#dc2626;' : ''; ?>">
+				<span class="dashicons <?php echo ( 'has_results' === $status_msg ) ? 'dashicons-warning' : 'dashicons-yes-alt'; ?>"></span>
 				<?php
 				if ( 'success' === $status_msg ) {
 					esc_html_e( 'New examination scheme created successfully.', 'ifsedu-school-management' );
@@ -79,6 +101,8 @@ function educore_exam_list_view() {
 					esc_html_e( 'Examination details updated successfully.', 'ifsedu-school-management' );
 				} elseif ( 'deleted' === $status_msg ) {
 					esc_html_e( 'Examination record removed successfully.', 'ifsedu-school-management' );
+				} elseif ( 'has_results' === $status_msg ) {
+					esc_html_e( 'Cannot delete this exam because student marks have already been recorded under it.', 'ifsedu-school-management' );
 				}
 				?>
 			</div>
@@ -183,13 +207,15 @@ function educore_exam_list_view() {
 										<span class="dashicons dashicons-visibility" style="font-size:16px; width:16px; height:16px;"></span>
 									</a>
 
-									<a href="<?php echo esc_url( $edit_url ); ?>" class="ifs-educore-action-btn-svg edit" title="<?php esc_attr_e( 'Edit Exam', 'ifsedu-school-management' ); ?>">
-										<span class="dashicons dashicons-edit" style="font-size:16px; width:16px; height:16px;"></span>
-									</a>
+									<?php if ( $is_admin ) : ?>
+										<a href="<?php echo esc_url( $edit_url ); ?>" class="ifs-educore-action-btn-svg edit" title="<?php esc_attr_e( 'Edit Exam', 'ifsedu-school-management' ); ?>">
+											<span class="dashicons dashicons-edit" style="font-size:16px; width:16px; height:16px;"></span>
+										</a>
 
-									<a href="<?php echo esc_url( $del_url ); ?>" class="ifs-educore-action-btn-svg delete" title="<?php esc_attr_e( 'Delete Exam', 'ifsedu-school-management' ); ?>" onclick="return confirm('<?php echo esc_js( __( 'Delete this exam scheme permanently?', 'ifsedu-school-management' ) ); ?>');">
-										<span class="dashicons dashicons-trash" style="font-size:16px; width:16px; height:16px;"></span>
-									</a>
+										<a href="<?php echo esc_url( $del_url ); ?>" class="ifs-educore-action-btn-svg delete" title="<?php esc_attr_e( 'Delete Exam', 'ifsedu-school-management' ); ?>" onclick="return confirm('<?php echo esc_js( __( 'Delete this exam scheme permanently?', 'ifsedu-school-management' ) ); ?>');">
+											<span class="dashicons dashicons-trash" style="font-size:16px; width:16px; height:16px;"></span>
+										</a>
+									<?php endif; ?>
 								</div>
 							</td>
 						</tr>

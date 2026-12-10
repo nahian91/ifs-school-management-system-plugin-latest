@@ -90,6 +90,7 @@ function educore_results_tab(): void {
 	}
 
 	$table_staff = $wpdb->prefix . 'sms_staff';
+	$user_email  = ! empty( $current_user->user_email ) ? $current_user->user_email : '';
 
 	// 1. Strict Procedural Role Capability Validations.
 	$is_admin = current_user_can( 'manage_options' ) || in_array( 'administrator', (array) $current_user->roles, true );
@@ -101,13 +102,22 @@ function educore_results_tab(): void {
 
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 	if ( ! $is_staff && ! $is_admin ) {
-		$staff_exists = $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT id FROM `{$table_staff}` WHERE status = 'Active' AND (wp_user_id = %d OR email = %s) LIMIT 1",
-				$current_user->ID,
-				$current_user->user_email
-			)
-		);
+		if ( ! empty( $user_email ) ) {
+			$staff_exists = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM `{$table_staff}` WHERE status = 'Active' AND (wp_user_id = %d OR email = %s) LIMIT 1",
+					$current_user->ID,
+					$user_email
+				)
+			);
+		} else {
+			$staff_exists = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM `{$table_staff}` WHERE status = 'Active' AND wp_user_id = %d LIMIT 1",
+					$current_user->ID
+				)
+			);
+		}
 		if ( $staff_exists ) {
 			$is_staff = true;
 		}
@@ -134,14 +144,22 @@ function educore_results_tab(): void {
 		$table_units            = $wpdb->prefix . 'sms_academic_units';
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-		$teacher_id = $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT id FROM `{$table_staff}` WHERE status = 'Active' AND (wp_user_id = %d OR email = %s OR full_name = %s) LIMIT 1",
-				$current_user->ID,
-				$current_user->user_email,
-				$current_user->display_name
-			)
-		);
+		if ( ! empty( $user_email ) ) {
+			$teacher_id = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM `{$table_staff}` WHERE status = 'Active' AND (wp_user_id = %d OR email = %s) LIMIT 1",
+					$current_user->ID,
+					$user_email
+				)
+			);
+		} else {
+			$teacher_id = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM `{$table_staff}` WHERE status = 'Active' AND wp_user_id = %d LIMIT 1",
+					$current_user->ID
+				)
+			);
+		}
 
 		if ( $teacher_id ) {
 			$assigned_teacher_info = $wpdb->get_results(

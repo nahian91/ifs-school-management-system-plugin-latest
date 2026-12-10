@@ -19,6 +19,26 @@ function educore_qp_user_can_access() {
 	return current_user_can( 'manage_options' );
 }
 
+/**
+ * Helper: Safe sanitization for question stems/options allowing basic math/text formatting.
+ *
+ * @param string $raw Raw input text.
+ * @return string Sanitized text.
+ */
+function educore_qp_sanitize_question_text( $raw ) {
+	$allowed = array(
+		'b'      => array(),
+		'strong' => array(),
+		'i'      => array(),
+		'em'     => array(),
+		'u'      => array(),
+		'sup'    => array(),
+		'sub'    => array(),
+		'br'     => array(),
+	);
+	return trim( wp_kses( (string) $raw, $allowed ) );
+}
+
 // --------------------------------------------------------------------------
 // 1. AJAX HANDLERS
 // --------------------------------------------------------------------------
@@ -46,15 +66,18 @@ function ifs_educore_get_subjects_for_qp_handler() {
 		wp_send_json_success( array() );
 	}
 
+	$clean_class = trim( str_ireplace( 'Class ', '', $class_name ) );
+
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 	$subjects = $wpdb->get_results(
 		$wpdb->prepare(
 			"SELECT DISTINCT s.id, s.subject_name, s.subject_code, s.total_marks, s.cq_marks, s.mcq_marks 
 			 FROM `{$table_subjects}` s 
 			 INNER JOIN `{$table_units}` u ON s.class_id = u.id 
-			 WHERE u.class_name = %s 
+			 WHERE (u.class_name = %s OR u.class_name = %s) 
 			 ORDER BY s.subject_order ASC, s.subject_name ASC",
-			$class_name
+			$class_name,
+			$clean_class
 		)
 	);
 	// phpcs:enable
@@ -77,7 +100,7 @@ function ifs_educore_load_saved_question_paper_handler() {
 	$table_questions = $wpdb->prefix . 'sms_exam_questions';
 
 	// phpcs:disable WordPress.Security.NonceVerification.Missing
-	$paper_id = isset( $_POST['paper_id'] ) ? absint( $_POST['paper_id'] ) : 0;
+	$paper_id = isset( $_POST['paper_id'] ) ? absint( wp_unslash( $_POST['paper_id'] ) ) : 0;
 	// phpcs:enable
 
 	if ( $paper_id <= 0 ) {
@@ -167,6 +190,10 @@ function educore_exam_questions_view() {
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
 		$wpdb->delete( $table_questions, array( 'id' => $del_id ), array( '%d' ) );
 		// phpcs:enable
+		if ( function_exists( 'educore_log_activity' ) ) {
+			/* translators: %d: Question Paper ID */
+			educore_log_activity( sprintf( __( 'Deleted question paper ID: %d', 'ifsedu-school-management' ), $del_id ) );
+		}
 		wp_safe_redirect( add_query_arg( array( 'page' => 'school_management_system', 'tab' => 'exams', 'sub' => 'questions', 'msg' => 'deleted' ), admin_url( 'admin.php' ) ) );
 		exit;
 	}
@@ -192,12 +219,17 @@ function educore_exam_questions_view() {
 			$instructions  = isset( $_POST['instructions'] ) ? sanitize_textarea_field( wp_unslash( $_POST['instructions'] ) ) : '';
 
 			$cq_sections = ( isset( $_POST['cq_section'] ) && is_array( $_POST['cq_section'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['cq_section'] ) ) : array();
-			$cq_stems    = ( isset( $_POST['cq_stem'] ) && is_array( $_POST['cq_stem'] ) ) ? array_map( 'sanitize_textarea_field', wp_unslash( $_POST['cq_stem'] ) ) : array();
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$cq_stems    = ( isset( $_POST['cq_stem'] ) && is_array( $_POST['cq_stem'] ) ) ? array_map( 'educore_qp_sanitize_question_text', wp_unslash( $_POST['cq_stem'] ) ) : array();
 			$cq_images   = ( isset( $_POST['cq_image_url'] ) && is_array( $_POST['cq_image_url'] ) ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['cq_image_url'] ) ) : array();
-			$cq_a        = ( isset( $_POST['cq_a'] ) && is_array( $_POST['cq_a'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['cq_a'] ) ) : array();
-			$cq_b        = ( isset( $_POST['cq_b'] ) && is_array( $_POST['cq_b'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['cq_b'] ) ) : array();
-			$cq_c        = ( isset( $_POST['cq_c'] ) && is_array( $_POST['cq_c'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['cq_c'] ) ) : array();
-			$cq_d        = ( isset( $_POST['cq_d'] ) && is_array( $_POST['cq_d'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['cq_d'] ) ) : array();
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$cq_a        = ( isset( $_POST['cq_a'] ) && is_array( $_POST['cq_a'] ) ) ? array_map( 'educore_qp_sanitize_question_text', wp_unslash( $_POST['cq_a'] ) ) : array();
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$cq_b        = ( isset( $_POST['cq_b'] ) && is_array( $_POST['cq_b'] ) ) ? array_map( 'educore_qp_sanitize_question_text', wp_unslash( $_POST['cq_b'] ) ) : array();
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$cq_c        = ( isset( $_POST['cq_c'] ) && is_array( $_POST['cq_c'] ) ) ? array_map( 'educore_qp_sanitize_question_text', wp_unslash( $_POST['cq_c'] ) ) : array();
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$cq_d        = ( isset( $_POST['cq_d'] ) && is_array( $_POST['cq_d'] ) ) ? array_map( 'educore_qp_sanitize_question_text', wp_unslash( $_POST['cq_d'] ) ) : array();
 			$cq_mark_a   = ( isset( $_POST['cq_mark_a'] ) && is_array( $_POST['cq_mark_a'] ) ) ? array_map( 'floatval', wp_unslash( $_POST['cq_mark_a'] ) ) : array();
 			$cq_mark_b   = ( isset( $_POST['cq_mark_b'] ) && is_array( $_POST['cq_mark_b'] ) ) ? array_map( 'floatval', wp_unslash( $_POST['cq_mark_b'] ) ) : array();
 			$cq_mark_c   = ( isset( $_POST['cq_mark_c'] ) && is_array( $_POST['cq_mark_c'] ) ) ? array_map( 'floatval', wp_unslash( $_POST['cq_mark_c'] ) ) : array();
@@ -225,14 +257,19 @@ function educore_exam_questions_view() {
 				}
 			}
 
-			$mcq_q     = ( isset( $_POST['mcq_question'] ) && is_array( $_POST['mcq_question'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['mcq_question'] ) ) : array();
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$mcq_q     = ( isset( $_POST['mcq_question'] ) && is_array( $_POST['mcq_question'] ) ) ? array_map( 'educore_qp_sanitize_question_text', wp_unslash( $_POST['mcq_question'] ) ) : array();
 			$mcq_cols  = ( isset( $_POST['mcq_columns'] ) && is_array( $_POST['mcq_columns'] ) ) ? array_map( 'absint', wp_unslash( $_POST['mcq_columns'] ) ) : array();
 			$mcq_marks = ( isset( $_POST['mcq_mark'] ) && is_array( $_POST['mcq_mark'] ) ) ? array_map( 'floatval', wp_unslash( $_POST['mcq_mark'] ) ) : array();
 			$mcq_ans   = ( isset( $_POST['mcq_answer'] ) && is_array( $_POST['mcq_answer'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['mcq_answer'] ) ) : array();
-			$mcq_op1   = ( isset( $_POST['mcq_opt_1'] ) && is_array( $_POST['mcq_opt_1'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['mcq_opt_1'] ) ) : array();
-			$mcq_op2   = ( isset( $_POST['mcq_opt_2'] ) && is_array( $_POST['mcq_opt_2'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['mcq_opt_2'] ) ) : array();
-			$mcq_op3   = ( isset( $_POST['mcq_opt_3'] ) && is_array( $_POST['mcq_opt_3'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['mcq_opt_3'] ) ) : array();
-			$mcq_op4   = ( isset( $_POST['mcq_opt_4'] ) && is_array( $_POST['mcq_opt_4'] ) ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['mcq_opt_4'] ) ) : array();
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$mcq_op1   = ( isset( $_POST['mcq_opt_1'] ) && is_array( $_POST['mcq_opt_1'] ) ) ? array_map( 'educore_qp_sanitize_question_text', wp_unslash( $_POST['mcq_opt_1'] ) ) : array();
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$mcq_op2   = ( isset( $_POST['mcq_opt_2'] ) && is_array( $_POST['mcq_opt_2'] ) ) ? array_map( 'educore_qp_sanitize_question_text', wp_unslash( $_POST['mcq_opt_2'] ) ) : array();
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$mcq_op3   = ( isset( $_POST['mcq_opt_3'] ) && is_array( $_POST['mcq_opt_3'] ) ) ? array_map( 'educore_qp_sanitize_question_text', wp_unslash( $_POST['mcq_opt_3'] ) ) : array();
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+			$mcq_op4   = ( isset( $_POST['mcq_opt_4'] ) && is_array( $_POST['mcq_opt_4'] ) ) ? array_map( 'educore_qp_sanitize_question_text', wp_unslash( $_POST['mcq_opt_4'] ) ) : array();
 
 			$mcq_array = array();
 			if ( 'MCQ' === $question_type ) {
@@ -311,6 +348,33 @@ function educore_exam_questions_view() {
 
 	$qp_nonce = wp_create_nonce( 'ifs_educore_qp_ajax_nonce' );
 	?>
+
+	<style>
+		@media print {
+			.ifs-educore-qp-split-layout,
+			.ifs-educore-preview-sticky-wrapper {
+				display: block !important;
+				position: static !important;
+				width: 100% !important;
+				max-width: 100% !important;
+				margin: 0 !important;
+				padding: 0 !important;
+			}
+			.nctb-qp-paper {
+				box-shadow: none !important;
+				border: none !important;
+				width: 100% !important;
+				max-width: 100% !important;
+				margin: 0 !important;
+				padding: 0 !important;
+			}
+			.nctb-cq-item,
+			.bd-mcq-item {
+				page-break-inside: avoid;
+				break-inside: avoid;
+			}
+		}
+	</style>
 
 	<div class="ifs-educore-qp-root" data-qp-nonce="<?php echo esc_attr( $qp_nonce ); ?>">
 

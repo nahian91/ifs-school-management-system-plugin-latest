@@ -56,20 +56,33 @@ function educore_exam_mark_report_view(): void {
 		$is_staff = educore_has_access( array( 'teacher', 'staff', 'operator', 'instructor', 'academic_coordinator' ) );
 	}
 
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	if ( ! $is_staff && ! $is_admin ) {
-		$staff_exists = (int) $wpdb->get_var(
-			$wpdb->prepare(
-				'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s) LIMIT 1',
-				$table_staff,
-				'Active',
-				$current_user->ID,
-				$current_user->user_email
-			)
-		);
+		if ( ! empty( $current_user->user_email ) ) {
+			$staff_exists = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s) LIMIT 1',
+					$table_staff,
+					'Active',
+					$current_user->ID,
+					$current_user->user_email
+				)
+			);
+		} else {
+			$staff_exists = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status = %s AND wp_user_id = %d LIMIT 1',
+					$table_staff,
+					'Active',
+					$current_user->ID
+				)
+			);
+		}
 		if ( $staff_exists > 0 ) {
 			$is_staff = true;
 		}
 	}
+	// phpcs:enable
 
 	if ( ! $is_admin && ! $is_staff ) {
 		wp_die(
@@ -85,6 +98,7 @@ function educore_exam_mark_report_view(): void {
 	$status_filter  = isset( $_GET['status_filter'] ) ? sanitize_key( wp_unslash( $_GET['status_filter'] ) ) : 'all';
 	// phpcs:enable
 
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$exams = $wpdb->get_results(
 		$wpdb->prepare(
 			'SELECT id, exam_name, class_name, subject_ids FROM %i ORDER BY id DESC LIMIT 200',
@@ -216,35 +230,89 @@ function educore_exam_mark_report_view(): void {
 			);
 		}
 
+		// Safely check if exam_attendance table exists before joining to prevent SQL fatal errors.
+		$has_exam_att_table = ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_exam_att ) ) === $table_exam_att );
+
 		// Batch query entered/absent student counts grouped by subject_name.
 		$entered_by_subject_map = array();
-		if ( ! empty( $filter_section ) ) {
+		if ( $has_exam_att_table ) {
+			if ( ! empty( $filter_section ) ) {
+				$counts_rows = $wpdb->get_results(
+					$wpdb->prepare(
+						'SELECT sub_key, COUNT(DISTINCT st_id) AS cnt FROM (
+							SELECT r.subject_name AS sub_key, st.id AS st_id
+							FROM %i st
+							INNER JOIN %i r ON r.student_id = st.id AND r.exam_id = %d AND r.obtained_marks IS NOT NULL AND r.obtained_marks != %s
+							WHERE st.status = %s AND (st.class_name = %s OR st.class_name = %s) AND st.section_name = %s
+							UNION ALL
+							SELECT ea.subject_name AS sub_key, st.id AS st_id
+							FROM %i st
+							INNER JOIN %i ea ON ea.student_id = st.id AND ea.exam_id = %d AND ea.status = %s
+							WHERE st.status = %s AND (st.class_name = %s OR st.class_name = %s) AND st.section_name = %s
+						) combined
+						GROUP BY sub_key',
+						$table_students,
+						$table_results,
+						$filter_exam,
+						'',
+						'Active',
+						$filter_class,
+						$clean_cls_for_query,
+						$filter_section,
+						$table_students,
+						$table_exam_att,
+						$filter_exam,
+						'Absent',
+						'Active',
+						$filter_class,
+						$clean_cls_for_query,
+						$filter_section
+					)
+				);
+			} else {
+				$counts_rows = $wpdb->get_results(
+					$wpdb->prepare(
+						'SELECT sub_key, COUNT(DISTINCT st_id) AS cnt FROM (
+							SELECT r.subject_name AS sub_key, st.id AS st_id
+							FROM %i st
+							INNER JOIN %i r ON r.student_id = st.id AND r.exam_id = %d AND r.obtained_marks IS NOT NULL AND r.obtained_marks != %s
+							WHERE st.status = %s AND (st.class_name = %s OR st.class_name = %s)
+							UNION ALL
+							SELECT ea.subject_name AS sub_key, st.id AS st_id
+							FROM %i st
+							INNER JOIN %i ea ON ea.student_id = st.id AND ea.exam_id = %d AND ea.status = %s
+							WHERE st.status = %s AND (st.class_name = %s OR st.class_name = %s)
+						) combined
+						GROUP BY sub_key',
+						$table_students,
+						$table_results,
+						$filter_exam,
+						'',
+						'Active',
+						$filter_class,
+						$clean_cls_for_query,
+						$table_students,
+						$table_exam_att,
+						$filter_exam,
+						'Absent',
+						'Active',
+						$filter_class,
+						$clean_cls_for_query
+					)
+				);
+			}
+		} elseif ( ! empty( $filter_section ) ) {
 			$counts_rows = $wpdb->get_results(
 				$wpdb->prepare(
-					'SELECT sub_key, COUNT(DISTINCT st_id) AS cnt FROM (
-						SELECT r.subject_name AS sub_key, st.id AS st_id
-						FROM %i st
-						INNER JOIN %i r ON r.student_id = st.id AND r.exam_id = %d AND r.obtained_marks IS NOT NULL AND r.obtained_marks != %s
-						WHERE st.status = %s AND (st.class_name = %s OR st.class_name = %s) AND st.section_name = %s
-						UNION ALL
-						SELECT ea.subject_name AS sub_key, st.id AS st_id
-						FROM %i st
-						INNER JOIN %i ea ON ea.student_id = st.id AND ea.exam_id = %d AND ea.status = %s
-						WHERE st.status = %s AND (st.class_name = %s OR st.class_name = %s) AND st.section_name = %s
-					) combined
-					GROUP BY sub_key',
+					'SELECT r.subject_name AS sub_key, COUNT(DISTINCT st.id) AS cnt
+					 FROM %i st
+					 INNER JOIN %i r ON r.student_id = st.id AND r.exam_id = %d AND r.obtained_marks IS NOT NULL AND r.obtained_marks != %s
+					 WHERE st.status = %s AND (st.class_name = %s OR st.class_name = %s) AND st.section_name = %s
+					 GROUP BY r.subject_name',
 					$table_students,
 					$table_results,
 					$filter_exam,
 					'',
-					'Active',
-					$filter_class,
-					$clean_cls_for_query,
-					$filter_section,
-					$table_students,
-					$table_exam_att,
-					$filter_exam,
-					'Absent',
 					'Active',
 					$filter_class,
 					$clean_cls_for_query,
@@ -254,29 +322,15 @@ function educore_exam_mark_report_view(): void {
 		} else {
 			$counts_rows = $wpdb->get_results(
 				$wpdb->prepare(
-					'SELECT sub_key, COUNT(DISTINCT st_id) AS cnt FROM (
-						SELECT r.subject_name AS sub_key, st.id AS st_id
-						FROM %i st
-						INNER JOIN %i r ON r.student_id = st.id AND r.exam_id = %d AND r.obtained_marks IS NOT NULL AND r.obtained_marks != %s
-						WHERE st.status = %s AND (st.class_name = %s OR st.class_name = %s)
-						UNION ALL
-						SELECT ea.subject_name AS sub_key, st.id AS st_id
-						FROM %i st
-						INNER JOIN %i ea ON ea.student_id = st.id AND ea.exam_id = %d AND ea.status = %s
-						WHERE st.status = %s AND (st.class_name = %s OR st.class_name = %s)
-					) combined
-					GROUP BY sub_key',
+					'SELECT r.subject_name AS sub_key, COUNT(DISTINCT st.id) AS cnt
+					 FROM %i st
+					 INNER JOIN %i r ON r.student_id = st.id AND r.exam_id = %d AND r.obtained_marks IS NOT NULL AND r.obtained_marks != %s
+					 WHERE st.status = %s AND (st.class_name = %s OR st.class_name = %s)
+					 GROUP BY r.subject_name',
 					$table_students,
 					$table_results,
 					$filter_exam,
 					'',
-					'Active',
-					$filter_class,
-					$clean_cls_for_query,
-					$table_students,
-					$table_exam_att,
-					$filter_exam,
-					'Absent',
 					'Active',
 					$filter_class,
 					$clean_cls_for_query
@@ -322,6 +376,7 @@ function educore_exam_mark_report_view(): void {
 			}
 		}
 	}
+	// phpcs:enable
 
 	$overall_progress_pct = ( $total_subs_count > 0 ) ? round( ( $completed_subs_count / $total_subs_count ) * 100 ) : 0;
 	$mrep_nonce           = wp_create_nonce( 'ifs_educore_report_nonce' );
@@ -457,8 +512,10 @@ function educore_exam_mark_report_view(): void {
 				<div class="ifs-mark-cards-grid">
 					<?php
 					foreach ( $subjects_progress_list as $sub_item ) :
-						$is_done  = (bool) $sub_item->is_complete;
-						$jump_url = add_query_arg(
+						$is_done     = (bool) $sub_item->is_complete;
+						$sub_pct     = ( $sub_item->total_students > 0 ) ? min( 100, round( ( $sub_item->entered_count / $sub_item->total_students ) * 100 ) ) : 0;
+						$bar_color   = $is_done ? '#10b981' : '#f59e0b';
+						$jump_url    = add_query_arg(
 							array(
 								'page'         => 'school_management_system',
 								'tab'          => 'results',
@@ -487,6 +544,9 @@ function educore_exam_mark_report_view(): void {
 											<span class="dashicons dashicons-clock" style="font-size:13px; width:13px; height:13px;"></span> <?php esc_html_e( 'Pending', 'ifsedu-school-management' ); ?>
 										<?php endif; ?>
 									</span>
+								</div>
+								<div style="width: 100%; height: 5px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin-top: 10px;">
+									<div style="width: <?php echo esc_attr( (string) $sub_pct ); ?>%; height: 100%; background: <?php echo esc_attr( $bar_color ); ?>; transition: width 0.3s ease;"></div>
 								</div>
 							</div>
 

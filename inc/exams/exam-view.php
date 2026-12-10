@@ -20,6 +20,7 @@ function educore_exam_single_view() {
 		wp_die( esc_html__( 'You do not have sufficient permissions to view examination schemes.', 'ifsedu-school-management' ) );
 	}
 
+	$is_admin       = current_user_can( 'manage_options' );
 	$table_exams    = $wpdb->prefix . 'sms_exams';
 	$table_subjects = $wpdb->prefix . 'sms_subjects';
 
@@ -47,8 +48,8 @@ function educore_exam_single_view() {
 		admin_url( 'admin.php' )
 	);
 
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-	$exam = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table_exams}` WHERE id = %d LIMIT 1", $exam_id ) );
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$exam = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d LIMIT 1', $table_exams, $exam_id ) );
 	// phpcs:enable
 
 	if ( ! $exam ) {
@@ -76,23 +77,53 @@ function educore_exam_single_view() {
 	$min_attendance_pct  = isset( $exam->min_attendance_pct ) ? (float) $exam->min_attendance_pct : 75.00;
 	$fee_clear_month     = isset( $exam->fee_clear_month ) ? (string) $exam->fee_clear_month : '';
 
+	$flat_sub_ids = array();
+	if ( is_array( $subject_map ) ) {
+		foreach ( $subject_map as $c_subs ) {
+			if ( is_array( $c_subs ) ) {
+				$flat_sub_ids = array_merge( $flat_sub_ids, array_map( 'absint', $c_subs ) );
+			}
+		}
+	}
+	$unique_sub_ids          = array_values( array_unique( array_filter( $flat_sub_ids ) ) );
+	$total_distinct_subjects = count( $unique_sub_ids );
+
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-	$all_subs_raw = $wpdb->get_results( "SELECT id, subject_name, subject_code FROM `{$table_subjects}`" );
 	$subject_dict = array();
-	if ( ! empty( $all_subs_raw ) ) {
-		foreach ( $all_subs_raw as $s_row ) {
-			$subject_dict[ $s_row->id ] = array(
-				'name' => $s_row->subject_name,
-				'code' => $s_row->subject_code,
-			);
+	if ( ! empty( $unique_sub_ids ) ) {
+		$in_sub_placeholders = implode( ',', array_fill( 0, count( $unique_sub_ids ), '%d' ) );
+		$all_subs_raw        = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, subject_name, subject_code FROM `{$table_subjects}` WHERE id IN ({$in_sub_placeholders})",
+				$unique_sub_ids
+			)
+		);
+		if ( ! empty( $all_subs_raw ) ) {
+			foreach ( $all_subs_raw as $s_row ) {
+				$subject_dict[ (int) $s_row->id ] = array(
+					'name' => $s_row->subject_name,
+					'code' => $s_row->subject_code,
+				);
+			}
 		}
 	}
 
-	$all_exams_raw = $wpdb->get_results( "SELECT id, exam_name FROM `{$table_exams}`" );
-	$exam_dict     = array();
-	if ( ! empty( $all_exams_raw ) ) {
-		foreach ( $all_exams_raw as $ex_item ) {
-			$exam_dict[ $ex_item->id ] = $ex_item->exam_name;
+	$exam_dict = array();
+	if ( 'yes' === $enable_term_contrib && is_array( $term_weights_map ) && ! empty( $term_weights_map ) ) {
+		$term_exam_ids = array_values( array_unique( array_filter( array_map( 'absint', array_keys( $term_weights_map ) ) ) ) );
+		if ( ! empty( $term_exam_ids ) ) {
+			$in_ex_placeholders = implode( ',', array_fill( 0, count( $term_exam_ids ), '%d' ) );
+			$all_exams_raw      = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT id, exam_name FROM `{$table_exams}` WHERE id IN ({$in_ex_placeholders})",
+					$term_exam_ids
+				)
+			);
+			if ( ! empty( $all_exams_raw ) ) {
+				foreach ( $all_exams_raw as $ex_item ) {
+					$exam_dict[ (int) $ex_item->id ] = $ex_item->exam_name;
+				}
+			}
 		}
 	}
 	// phpcs:enable
@@ -115,22 +146,29 @@ function educore_exam_single_view() {
 		}
 	}
 
-	$total_distinct_subjects = 0;
-	if ( is_array( $subject_map ) ) {
-		$flat_sub_ids = array();
-		foreach ( $subject_map as $c_subs ) {
-			if ( is_array( $c_subs ) ) {
-				$flat_sub_ids = array_merge( $flat_sub_ids, $c_subs );
-			}
-		}
-		$total_distinct_subjects = count( array_unique( $flat_sub_ids ) );
-	}
-
 	$school_name = get_option( 'educore_school_name', get_bloginfo( 'name' ) );
 	if ( empty( $school_name ) || 'WordPress' === $school_name ) {
 		$school_name = get_bloginfo( 'name' );
 	}
 	?>
+
+	<style>
+		@media print {
+			.ifs-exam-view-wrapper {
+				padding: 0 !important;
+				margin: 0 !important;
+				width: 100% !important;
+			}
+			.ifs-exam-hero-card,
+			.ifs-exam-bento-stat-card,
+			.ifs-exam-matrix-card,
+			.ifs-class-section-panel {
+				box-shadow: none !important;
+				page-break-inside: avoid;
+				break-inside: avoid;
+			}
+		}
+	</style>
 
 	<div class="ifs-exam-view-wrapper">
 
@@ -146,10 +184,12 @@ function educore_exam_single_view() {
 					<span class="dashicons dashicons-printer" style="font-size:15px; width:15px; height:15px;"></span>
 					<?php esc_html_e( 'Print Scheme Document', 'ifsedu-school-management' ); ?>
 				</button>
-				<a href="<?php echo esc_url( $edit_url ); ?>" class="ifs-exam-btn-edit">
-					<span class="dashicons dashicons-edit" style="font-size:15px; width:15px; height:15px;"></span>
-					<?php esc_html_e( 'Edit Scheme Configuration', 'ifsedu-school-management' ); ?>
-				</a>
+				<?php if ( $is_admin ) : ?>
+					<a href="<?php echo esc_url( $edit_url ); ?>" class="ifs-exam-btn-edit">
+						<span class="dashicons dashicons-edit" style="font-size:15px; width:15px; height:15px;"></span>
+						<?php esc_html_e( 'Edit Scheme Configuration', 'ifsedu-school-management' ); ?>
+					</a>
+				<?php endif; ?>
 			</div>
 		</div>
 
@@ -280,6 +320,7 @@ function educore_exam_single_view() {
 				<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px;">
 					<?php
 					foreach ( $term_weights_map as $prev_exam_id => $prev_pct ) :
+						$prev_exam_id    = absint( $prev_exam_id );
 						$prev_exam_title = isset( $exam_dict[ $prev_exam_id ] ) ? $exam_dict[ $prev_exam_id ] : __( 'Exam #', 'ifsedu-school-management' ) . $prev_exam_id;
 						?>
 						<div style="background: #ffffff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;">
@@ -324,6 +365,7 @@ function educore_exam_single_view() {
 						<?php
 						if ( ! empty( $sub_ids ) ) :
 							foreach ( $sub_ids as $sid ) :
+								$sid    = absint( $sid );
 								$s_info = isset( $subject_dict[ $sid ] ) ? $subject_dict[ $sid ] : array( 'name' => '#' . $sid, 'code' => '' );
 								?>
 							<div class="ifs-subject-chip-node">

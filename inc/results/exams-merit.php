@@ -14,10 +14,16 @@ if ( ! function_exists( 'educore_merit_user_can_access' ) ) {
 	 * Check whether current user can view merit rankings.
 	 */
 	function educore_merit_user_can_access(): bool {
+		if ( current_user_can( 'manage_options' ) ) {
+			return true;
+		}
 		if ( function_exists( 'educore_report_user_can_access' ) ) {
 			return educore_report_user_can_access();
 		}
-		return current_user_can( 'manage_options' );
+		if ( function_exists( 'educore_has_access' ) ) {
+			return educore_has_access( array( 'administrator', 'teacher' ) );
+		}
+		return false;
 	}
 }
 
@@ -103,11 +109,14 @@ function ifs_educore_get_sections_by_class_merit_handler() {
 		wp_send_json_success( array() );
 	}
 
+	$clean_class = trim( str_ireplace( 'Class ', '', $class_name ) );
+
 	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 	$sections = $wpdb->get_col(
 		$wpdb->prepare(
-			"SELECT DISTINCT section_name FROM `{$table_units}` WHERE class_name = %s AND section_name != '' ORDER BY sort_order ASC, section_name ASC",
-			$class_name
+			"SELECT DISTINCT section_name FROM `{$table_units}` WHERE (class_name = %s OR class_name = %s) AND section_name != '' ORDER BY sort_order ASC, section_name ASC",
+			$class_name,
+			$clean_class
 		)
 	);
 	// phpcs:enable
@@ -161,10 +170,12 @@ function educore_merit_list_view() {
 
 	$available_sections = array();
 	if ( ! empty( $filter_class ) ) {
+		$clean_cls_sec      = trim( str_ireplace( 'Class ', '', $filter_class ) );
 		$available_sections = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT DISTINCT section_name FROM `{$table_units}` WHERE class_name = %s AND section_name != '' ORDER BY sort_order ASC, section_name ASC",
-				$filter_class
+				"SELECT DISTINCT section_name FROM `{$table_units}` WHERE (class_name = %s OR class_name = %s) AND section_name != '' ORDER BY sort_order ASC, section_name ASC",
+				$filter_class,
+				$clean_cls_sec
 			)
 		);
 	}
@@ -190,6 +201,33 @@ function educore_merit_list_view() {
 
 	$merit_nonce = wp_create_nonce( 'ifs_educore_merit_nonce' );
 	?>
+
+	<style>
+		@media print {
+			.ifs-educore-tabulation-container {
+				box-shadow: none !important;
+				border: none !important;
+				padding: 0 !important;
+				margin: 0 !important;
+				width: 100% !important;
+			}
+			.ifs-educore-tabulation-table {
+				page-break-inside: auto;
+				width: 100% !important;
+			}
+			.ifs-educore-tabulation-table thead {
+				display: table-header-group;
+			}
+			.ifs-educore-tabulation-table tr {
+				page-break-inside: avoid;
+				break-inside: avoid;
+			}
+			.ifs-educore-sign-row {
+				page-break-inside: avoid;
+				break-inside: avoid;
+			}
+		}
+	</style>
 
 	<div class="ifs-educore-merit-root" data-merit-nonce="<?php echo esc_attr( $merit_nonce ); ?>">
 
@@ -261,73 +299,48 @@ function educore_merit_list_view() {
 
 		<?php
 		if ( $filter_exam > 0 && ! empty( $filter_class ) ) {
+			$clean_cls_query = trim( str_ireplace( 'Class ', '', $filter_class ) );
+
 			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
 			$exam = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table_exams}` WHERE id = %d LIMIT 1", $filter_exam ) );
 
-			$all_class_students = $wpdb->get_results(
+			// High-scale SQL aggregation: computes total marks, average GPA & fail flag directly in MySQL for 5,000+ scale.
+			$aggregated_rows = $wpdb->get_results(
 				$wpdb->prepare(
-					"SELECT id, full_name, student_id, roll_no, class_name, section_name 
-					 FROM `{$table_students}` 
-					 WHERE status = 'Active' AND class_name = %s 
-					 ORDER BY CAST(roll_no AS UNSIGNED) ASC, roll_no ASC",
-					$filter_class
+					"SELECT 
+						s.id,
+						s.full_name,
+						s.student_id,
+						s.roll_no,
+						s.class_name,
+						s.section_name,
+						SUM(r.obtained_marks) AS total_marks,
+						AVG(r.gpa) AS avg_gpa,
+						SUM(CASE WHEN UPPER(TRIM(r.grade)) = 'F' OR r.gpa <= 0 THEN 1 ELSE 0 END) AS fail_subjects
+					 FROM `{$table_students}` s
+					 INNER JOIN `{$table_results}` r ON r.student_id = s.id AND r.exam_id = %d
+					 WHERE s.status = 'Active' AND (s.class_name = %s OR s.class_name = %s)
+					 GROUP BY s.id, s.full_name, s.student_id, s.roll_no, s.class_name, s.section_name",
+					$filter_exam,
+					$filter_class,
+					$clean_cls_query
 				)
 			);
 			// phpcs:enable
 
-			if ( ! empty( $all_class_students ) ) {
-				$student_ids        = array_map( 'absint', wp_list_pluck( $all_class_students, 'id' ) );
-				$results_by_student = array();
-
-				if ( ! empty( $student_ids ) ) {
-					$in_placeholders = implode( ',', array_fill( 0, count( $student_ids ), '%d' ) );
-					// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-					$all_res_rows = $wpdb->get_results(
-						$wpdb->prepare(
-							"SELECT student_id, obtained_marks, grade, gpa FROM `{$table_results}` WHERE exam_id = %d AND student_id IN ({$in_placeholders})",
-							array_merge( array( $filter_exam ), $student_ids )
-						)
-					);
-					// phpcs:enable
-					if ( ! empty( $all_res_rows ) ) {
-						foreach ( $all_res_rows as $rr ) {
-							$results_by_student[ (int) $rr->student_id ][] = $rr;
-						}
-					}
-				}
-
+			if ( ! empty( $aggregated_rows ) ) {
 				$all_ranked_pool = array();
 
-				foreach ( $all_class_students as $s ) {
-					$student_internal_id = absint( $s->id );
-					$results             = $results_by_student[ $student_internal_id ] ?? array();
-
-					if ( empty( $results ) ) {
-						continue;
-					}
-
-					$total_obt = 0;
-					$sum_gpa   = 0;
-					$sub_count = count( $results );
-					$has_fail  = false;
-
-					foreach ( $results as $res ) {
-						$total_obt += floatval( $res->obtained_marks );
-						$sum_gpa   += floatval( $res->gpa );
-						if ( 'F' === strtoupper( trim( (string) $res->grade ) ) || floatval( $res->gpa ) <= 0 ) {
-							$has_fail = true;
-						}
-					}
-
-					$avg_gpa   = ( $sub_count > 0 ) ? ( $sum_gpa / $sub_count ) : 0;
-					$final_gpa = $has_fail ? 0.00 : round( $avg_gpa, 2 );
+				foreach ( $aggregated_rows as $row ) {
+					$has_fail  = ( (int) $row->fail_subjects > 0 );
+					$final_gpa = $has_fail ? 0.00 : round( (float) $row->avg_gpa, 2 );
 
 					$all_ranked_pool[] = array(
-						'student' => $s,
-						'total'   => $total_obt,
+						'student' => $row,
+						'total'   => (float) $row->total_marks,
 						'gpa'     => $final_gpa,
 						'failed'  => $has_fail,
-						'section' => $s->section_name ? trim( (string) $s->section_name ) : '',
+						'section' => $row->section_name ? trim( (string) $row->section_name ) : '',
 					);
 				}
 
@@ -337,13 +350,13 @@ function educore_merit_list_view() {
 						if ( $a['failed'] !== $b['failed'] ) {
 							return $a['failed'] ? 1 : -1;
 						}
-						if ( $b['gpa'] != $a['gpa'] ) {
+						if ( abs( $b['gpa'] - $a['gpa'] ) > 0.001 ) {
 							return ( $b['gpa'] < $a['gpa'] ) ? -1 : 1;
 						}
-						if ( $b['total'] != $a['total'] ) {
+						if ( abs( $b['total'] - $a['total'] ) > 0.001 ) {
 							return ( $b['total'] < $a['total'] ) ? -1 : 1;
 						}
-						return ( (int) $a['student']->roll_no < (int) $b['student']->roll_no ) ? -1 : 1;
+						return ( (int) $a['student']->roll_no <=> (int) $b['student']->roll_no );
 					}
 				);
 
@@ -367,14 +380,11 @@ function educore_merit_list_view() {
 					$item['class_position']   = $class_pos_counter++;
 					$item['section_position'] = $section_counters[ $sec ]++;
 
-					if ( empty( $filter_section ) || $sec === $filter_section ) {
+					if ( empty( $filter_section ) || strcasecmp( $sec, $filter_section ) === 0 ) {
 						$sum_passed_gpa += $item['gpa'];
 						if ( '—' === $top_performer_name ) {
 							$top_performer_name = $item['student']->full_name;
 						}
-					}
-
-					if ( empty( $filter_section ) || $sec === $filter_section ) {
 						$display_roster[] = $item;
 					}
 				}
@@ -507,8 +517,8 @@ function educore_merit_list_view() {
 									<td><code><?php echo esc_html( strtoupper( (string) $s->student_id ) ); ?></code></td>
 									<td style="text-align: left; font-weight: 700; color: #0f172a;"><?php echo esc_html( $s->full_name ); ?></td>
 									<td><span style="background: #f1f5f9; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 12px;"><?php echo esc_html( ! empty( $s->section_name ) ? $s->section_name : 'N/A' ); ?></span></td>
-									<td><strong><?php echo esc_html( floatval( $item['total'] ) ); ?></strong></td>
-									<td style="font-weight: 800; color: #00523c;"><?php echo esc_html( number_format( floatval( $item['gpa'] ), 2 ) ); ?></td>
+									<td><strong><?php echo esc_html( number_format( (float) $item['total'], 2 ) ); ?></strong></td>
+									<td style="font-weight: 800; color: #00523c;"><?php echo esc_html( number_format( (float) $item['gpa'], 2 ) ); ?></td>
 									<td>
 										<span class="ifs-educore-badge-status status-pass">
 											<?php esc_html_e( 'PASS', 'ifsedu-school-management' ); ?>
@@ -541,7 +551,7 @@ function educore_merit_list_view() {
 					echo '<div style="background:#fff; border:1px solid #e2e8f0; padding:20px; border-radius:8px; text-align:center; color:#64748b;">' . esc_html__( 'No passing candidates found matching the selected criteria.', 'ifsedu-school-management' ) . '</div>';
 				endif;
 			} else {
-				echo '<div style="background:#fff; border:1px solid #e2e8f0; padding:20px; border-radius:8px; text-align:center; color:#64748b;">' . esc_html__( 'No active students found in this class.', 'ifsedu-school-management' ) . '</div>';
+				echo '<div style="background:#fff; border:1px solid #e2e8f0; padding:20px; border-radius:8px; text-align:center; color:#64748b;">' . esc_html__( 'No evaluated exam records found in this class.', 'ifsedu-school-management' ) . '</div>';
 			}
 		}
 		?>

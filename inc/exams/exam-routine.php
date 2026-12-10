@@ -33,6 +33,29 @@ function educore_format_exam_class_label( string $class_name, string $section_na
 	return $class_name;
 }
 
+if ( ! function_exists( 'educore_ensure_exam_routine_schema' ) ) {
+	/**
+	 * Ensure `shift` column exists on `sms_exam_routine` so inserts and shift filters never fail.
+	 */
+	function educore_ensure_exam_routine_schema(): void {
+		static $checked = false;
+		if ( $checked ) {
+			return;
+		}
+		$checked = true;
+
+		global $wpdb;
+		$table_exam_routine = $wpdb->prefix . 'sms_exam_routine';
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$has_shift = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM `{$table_exam_routine}` LIKE %s", 'shift' ) );
+		if ( empty( $has_shift ) ) {
+			$wpdb->query( "ALTER TABLE `{$table_exam_routine}` ADD COLUMN `shift` varchar(50) DEFAULT 'No Shift' NOT NULL AFTER `subject_id`" );
+		}
+		// phpcs:enable
+	}
+}
+
 /**
  * Render Examination Timetable & Routine Scheduler View
  */
@@ -47,12 +70,15 @@ function educore_exam_routine_view(): void {
 		);
 	}
 
+	educore_ensure_exam_routine_schema();
+
+	$is_admin           = current_user_can( 'manage_options' );
 	$table_exams        = $wpdb->prefix . 'sms_exams';
 	$table_units        = $wpdb->prefix . 'sms_academic_units';
 	$table_subjects     = $wpdb->prefix . 'sms_subjects';
 	$table_exam_routine = $wpdb->prefix . 'sms_exam_routine';
 
-	$base_url   = add_query_arg(
+	$base_url    = add_query_arg(
 		array(
 			'page' => 'school_management_system',
 			'tab'  => 'exams',
@@ -60,7 +86,8 @@ function educore_exam_routine_view(): void {
 		),
 		admin_url( 'admin.php' )
 	);
-	$notice_msg = '';
+	$notice_msg  = '';
+	$notice_type = 'success';
 
 	// 1. Handle Add Slot.
 	$req_method = isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : '';
@@ -81,35 +108,53 @@ function educore_exam_routine_view(): void {
 				$formatted_start = ! empty( $start_time ) ? sanitize_text_field( $start_time ) . ':00' : '00:00:00';
 				$formatted_end   = ! empty( $end_time ) ? sanitize_text_field( $end_time ) . ':00' : '00:00:00';
 
-				$data    = array(
-					'exam_id'    => $exam_id,
-					'class_id'   => $class_id,
-					'subject_id' => $subject_id,
-					'shift'      => $shift,
-					'exam_date'  => $exam_date,
-					'start_time' => $formatted_start,
-					'end_time'   => $formatted_end,
-					'room_no'    => $room_no,
+				// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$duplicate_check = (int) $wpdb->get_var(
+					$wpdb->prepare(
+						'SELECT COUNT(id) FROM %i WHERE exam_id = %d AND class_id = %d AND subject_id = %d AND exam_date = %s AND shift = %s',
+						$table_exam_routine,
+						$exam_id,
+						$class_id,
+						$subject_id,
+						$exam_date,
+						$shift
+					)
 				);
-				$formats = array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s' );
 
-				// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
-				$inserted = $wpdb->insert( $table_exam_routine, $data, $formats );
-				// phpcs:enable
+				if ( $duplicate_check > 0 ) {
+					$notice_type = 'error';
+					$notice_msg  = esc_html__( 'This subject is already scheduled on the selected date and shift for this class.', 'ifsedu-school-management' );
+				} else {
+					$data    = array(
+						'exam_id'    => $exam_id,
+						'class_id'   => $class_id,
+						'subject_id' => $subject_id,
+						'shift'      => $shift,
+						'exam_date'  => $exam_date,
+						'start_time' => $formatted_start,
+						'end_time'   => $formatted_end,
+						'room_no'    => $room_no,
+					);
+					$formats = array( '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s' );
 
-				if ( false !== $inserted ) {
-					if ( function_exists( 'educore_log_activity' ) ) {
-						educore_log_activity(
-							sprintf(
-								/* translators: 1: Exam Date, 2: Room Number */
-								__( 'Added exam routine slot on %1$s in Room %2$s', 'ifsedu-school-management' ),
-								$exam_date,
-								$room_no
-							)
-						);
+					$inserted = $wpdb->insert( $table_exam_routine, $data, $formats );
+
+					if ( false !== $inserted ) {
+						if ( function_exists( 'educore_log_activity' ) ) {
+							educore_log_activity(
+								sprintf(
+									/* translators: 1: Exam Date, 2: Room Number */
+									__( 'Added exam routine slot on %1$s in Room %2$s', 'ifsedu-school-management' ),
+									$exam_date,
+									$room_no
+								)
+							);
+						}
+						$notice_type = 'success';
+						$notice_msg  = esc_html__( 'Exam routine slot added successfully.', 'ifsedu-school-management' );
 					}
-					$notice_msg = esc_html__( 'Exam routine slot added successfully.', 'ifsedu-school-management' );
 				}
+				// phpcs:enable
 			}
 		}
 	}
@@ -119,10 +164,11 @@ function educore_exam_routine_view(): void {
 	if ( isset( $_GET['action'] ) && 'delete_slot' === $_GET['action'] && isset( $_GET['slot_id'] ) ) {
 		$slot_id = absint( $_GET['slot_id'] );
 		if ( isset( $_GET['_wpnonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ), 'delete_slot_' . $slot_id ) ) {
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			$wpdb->delete( $table_exam_routine, array( 'id' => $slot_id ), array( '%d' ) );
 			// phpcs:enable
-			$notice_msg = esc_html__( 'Exam routine slot removed.', 'ifsedu-school-management' );
+			$notice_type = 'success';
+			$notice_msg  = esc_html__( 'Exam routine slot removed.', 'ifsedu-school-management' );
 		}
 	}
 
@@ -188,10 +234,26 @@ function educore_exam_routine_view(): void {
 	$current_date_wp = wp_date( 'Y-m-d', null, $site_timezone );
 	?>
 
+	<style>
+		@media print {
+			.ifs-educore-card {
+				box-shadow: none !important;
+				border: none !important;
+				padding: 0 !important;
+			}
+			.ifs-educore-date-card,
+			.ifs-educore-exam-slot-item,
+			.ifs-educore-routine-table tr {
+				page-break-inside: avoid;
+				break-inside: avoid;
+			}
+		}
+	</style>
+
 	<div class="ifs-educore-routine-root">
 
 		<?php if ( ! empty( $notice_msg ) ) : ?>
-			<div class="no-print" style="background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46; padding:12px 16px; border-radius:8px; font-weight:700; margin-bottom:20px;">
+			<div class="no-print" style="<?php echo ( 'error' === $notice_type ) ? 'background:#fef2f2; border:1px solid #fecaca; color:#dc2626;' : 'background:#ecfdf5; border:1px solid #a7f3d0; color:#065f46;'; ?> padding:12px 16px; border-radius:8px; font-weight:700; margin-bottom:20px;">
 				<?php echo esc_html( $notice_msg ); ?>
 			</div>
 		<?php endif; ?>
@@ -351,7 +413,7 @@ function educore_exam_routine_view(): void {
 				</div>
 			<?php else : ?>
 				<div style="overflow-x:auto; margin-bottom: 24px;">
-					<table style="width:100%; border-collapse:separate; border-spacing:0; font-size:13px;">
+					<table class="ifs-educore-routine-table" style="width:100%; border-collapse:separate; border-spacing:0; font-size:13px;">
 						<thead>
 							<tr style="background:#f8fafc;">
 								<th style="padding:10px 12px; text-align:left; border-bottom:2px solid #e2e8f0; font-size:11.5px; text-transform:capitalize; color:#475569;"><?php esc_html_e( 'Date & Time', 'ifsedu-school-management' ); ?></th>
@@ -422,9 +484,11 @@ function educore_exam_routine_view(): void {
 										<code><?php echo esc_html( ! empty( $s->room_no ) ? (string) $s->room_no : 'N/A' ); ?></code>
 									</td>
 									<td style="padding:10px 12px; border-bottom:1px solid #f1f5f9; text-align:right;" class="no-print">
-										<a href="<?php echo esc_url( $del_url ); ?>" onclick="return confirm('<?php echo esc_js( __( 'Remove this routine slot?', 'ifsedu-school-management' ) ); ?>');" style="color:#dc2626; text-decoration:none; padding:4px 8px; border:1px solid #fecaca; border-radius:6px; background:#fef2f2;">
-											<span class="dashicons dashicons-trash" style="font-size:14px; width:14px; height:14px; vertical-align:middle;"></span>
-										</a>
+										<?php if ( $is_admin ) : ?>
+											<a href="<?php echo esc_url( $del_url ); ?>" onclick="return confirm('<?php echo esc_js( __( 'Remove this routine slot?', 'ifsedu-school-management' ) ); ?>');" style="color:#dc2626; text-decoration:none; padding:4px 8px; border:1px solid #fecaca; border-radius:6px; background:#fef2f2;">
+												<span class="dashicons dashicons-trash" style="font-size:14px; width:14px; height:14px; vertical-align:middle;"></span>
+											</a>
+										<?php endif; ?>
 									</td>
 								</tr>
 									<?php
