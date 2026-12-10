@@ -6,8 +6,6 @@
  * Layout: Formal NCTB & Cumulative Term Academic Transcript Specification
  */
 
-declare(strict_types=1);
-
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -19,7 +17,7 @@ if ( ! function_exists( 'educore_report_get_table' ) ) {
 	 * @param string $key Table short key.
 	 * @return string Full table name.
 	 */
-	function educore_report_get_table( string $key ): string {
+	function educore_report_get_table( $key ) {
 		global $wpdb;
 		if ( function_exists( 'educore_get_table_name' ) ) {
 			$tbl = educore_get_table_name( $key );
@@ -35,7 +33,7 @@ if ( ! function_exists( 'educore_report_user_can_access' ) ) {
 	/**
 	 * Check whether current user is authorized to generate exam reports.
 	 */
-	function educore_report_user_can_access(): bool {
+	function educore_report_user_can_access() {
 		global $wpdb;
 		$current_user = wp_get_current_user();
 		if ( ! $current_user || ! $current_user->exists() ) {
@@ -48,12 +46,11 @@ if ( ! function_exists( 'educore_report_user_can_access' ) ) {
 			return true;
 		}
 		$table_staff = educore_report_get_table( 'staff' );
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		if ( ! empty( $current_user->user_email ) ) {
 			$staff_exists = (int) $wpdb->get_var(
 				$wpdb->prepare(
-					'SELECT id FROM %i WHERE status = %s AND (wp_user_id = %d OR email = %s) LIMIT 1',
-					$table_staff,
+					"SELECT id FROM `{$table_staff}` WHERE status = %s AND (wp_user_id = %d OR email = %s) LIMIT 1",
 					'Active',
 					$current_user->ID,
 					$current_user->user_email
@@ -62,8 +59,7 @@ if ( ! function_exists( 'educore_report_user_can_access' ) ) {
 		} else {
 			$staff_exists = (int) $wpdb->get_var(
 				$wpdb->prepare(
-					'SELECT id FROM %i WHERE status = %s AND wp_user_id = %d LIMIT 1',
-					$table_staff,
+					"SELECT id FROM `{$table_staff}` WHERE status = %s AND wp_user_id = %d LIMIT 1",
 					'Active',
 					$current_user->ID
 				)
@@ -81,8 +77,8 @@ if ( ! function_exists( 'educore_get_next_promoted_class_label' ) ) {
 	 * @param string $current_class Current class name.
 	 * @return string Next class name.
 	 */
-	function educore_get_next_promoted_class_label( string $current_class ): string {
-		$clean = trim( str_ireplace( 'Class ', '', $current_class ) );
+	function educore_get_next_promoted_class_label( $current_class ) {
+		$clean = trim( str_ireplace( 'Class ', '', (string) $current_class ) );
 		$map   = array(
 			'play'    => 'Nursery',
 			'nursery' => 'KG',
@@ -129,7 +125,8 @@ if ( ! function_exists( 'educore_format_ordinal_rank' ) ) {
 	 * @param int $number Rank position.
 	 * @return string Ordinal string.
 	 */
-	function educore_format_ordinal_rank( int $number ): string {
+	function educore_format_ordinal_rank( $number ) {
+		$number = (int) $number;
 		if ( $number <= 0 ) {
 			return '—';
 		}
@@ -149,7 +146,7 @@ add_action( 'wp_ajax_ifs_educore_get_sections_by_class', 'ifs_educore_get_sectio
 /**
  * AJAX Handler: Load sections for a given class in reports.
  */
-function ifs_educore_get_sections_by_class_report_handler(): void {
+function ifs_educore_get_sections_by_class_report_handler() {
 	check_ajax_referer( 'ifs_educore_report_nonce', 'security' );
 
 	if ( ! educore_report_user_can_access() ) {
@@ -169,11 +166,10 @@ function ifs_educore_get_sections_by_class_report_handler(): void {
 
 	$clean_class = trim( str_ireplace( 'Class ', '', $class_name ) );
 
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$sections = $wpdb->get_col(
 		$wpdb->prepare(
-			'SELECT DISTINCT section_name FROM %i WHERE (class_name = %s OR class_name = %s) AND section_name != %s ORDER BY sort_order ASC, section_name ASC',
-			$table_units,
+			"SELECT DISTINCT section_name FROM `{$table_units}` WHERE (class_name = %s OR class_name = %s) AND section_name != %s ORDER BY sort_order ASC, section_name ASC",
 			$class_name,
 			$clean_class,
 			''
@@ -188,7 +184,7 @@ add_action( 'wp_ajax_ifs_educore_get_students_by_class', 'ifs_educore_get_studen
 /**
  * AJAX Handler: Load active students by class and section for reports.
  */
-function ifs_educore_get_students_by_class_report_handler(): void {
+function ifs_educore_get_students_by_class_report_handler() {
 	check_ajax_referer( 'ifs_educore_report_nonce', 'security' );
 
 	if ( ! educore_report_user_can_access() ) {
@@ -209,12 +205,11 @@ function ifs_educore_get_students_by_class_report_handler(): void {
 
 	$clean_class = trim( str_ireplace( 'Class ', '', $class_name ) );
 
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	if ( ! empty( $section_name ) ) {
 		$students = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT id, full_name, student_id, roll_no FROM %i WHERE status = %s AND (class_name = %s OR class_name = %s) AND section_name = %s ORDER BY CAST(roll_no AS UNSIGNED) ASC, roll_no ASC LIMIT 1000',
-				$table_students,
+				"SELECT id, full_name, student_id, roll_no FROM `{$table_students}` WHERE status = %s AND (class_name = %s OR class_name = %s) AND section_name = %s ORDER BY CAST(roll_no AS UNSIGNED) ASC, roll_no ASC LIMIT 1000",
 				'Active',
 				$class_name,
 				$clean_class,
@@ -224,8 +219,7 @@ function ifs_educore_get_students_by_class_report_handler(): void {
 	} else {
 		$students = $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT id, full_name, student_id, roll_no FROM %i WHERE status = %s AND (class_name = %s OR class_name = %s) ORDER BY CAST(roll_no AS UNSIGNED) ASC, roll_no ASC LIMIT 1000',
-				$table_students,
+				"SELECT id, full_name, student_id, roll_no FROM `{$table_students}` WHERE status = %s AND (class_name = %s OR class_name = %s) ORDER BY CAST(roll_no AS UNSIGNED) ASC, roll_no ASC LIMIT 1000",
 				'Active',
 				$class_name,
 				$clean_class
@@ -244,7 +238,7 @@ function ifs_educore_get_students_by_class_report_handler(): void {
 /**
  * Render Academic Progress Transcript & Tabulation Sheet View
  */
-function educore_exams_report_view(): void {
+function educore_exams_report_view() {
 	global $wpdb;
 
 	if ( ! educore_report_user_can_access() ) {
@@ -272,36 +266,33 @@ function educore_exams_report_view(): void {
 	$filter_student = isset( $_GET['student_id'] ) ? absint( wp_unslash( $_GET['student_id'] ) ) : 0;
 	// phpcs:enable
 
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 	$has_exam_att_table = ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table_exam_att ) ) === $table_exam_att );
 
 	$exams = $wpdb->get_results(
-		$wpdb->prepare(
-			'SELECT id, exam_name, class_name, subject_ids, start_date, end_date, att_start_date, att_end_date FROM %i ORDER BY id DESC LIMIT 200',
-			$table_exams
-		)
+		"SELECT id, exam_name, class_name, subject_ids, start_date, end_date, att_start_date, att_end_date FROM `{$table_exams}` ORDER BY id DESC LIMIT 200"
 	);
 
 	$exam_class_map = array();
-	foreach ( $exams as $ex_item ) {
-		$exam_class_map[ (int) $ex_item->id ] = array();
-		if ( ! empty( $ex_item->class_name ) ) {
-			$classes_array                        = array_map( 'trim', explode( ',', (string) $ex_item->class_name ) );
-			$exam_class_map[ (int) $ex_item->id ] = array_filter( $classes_array );
+	if ( ! empty( $exams ) ) {
+		foreach ( $exams as $ex_item ) {
+			$exam_class_map[ (int) $ex_item->id ] = array();
+			if ( ! empty( $ex_item->class_name ) ) {
+				$classes_array                        = array_map( 'trim', explode( ',', (string) $ex_item->class_name ) );
+				$exam_class_map[ (int) $ex_item->id ] = array_filter( $classes_array );
+			}
 		}
 	}
 
 	$all_classes_raw = $wpdb->get_col(
-		$wpdb->prepare(
-			'SELECT DISTINCT class_name FROM %i WHERE class_name != %s ORDER BY sort_order ASC, CAST(class_name AS UNSIGNED) ASC, class_name ASC',
-			$table_units,
-			''
-		)
+		"SELECT DISTINCT class_name FROM `{$table_units}` WHERE class_name != '' ORDER BY sort_order ASC, CAST(class_name AS UNSIGNED) ASC, class_name ASC"
 	);
 
 	if ( ! empty( $all_classes_raw ) && is_array( $all_classes_raw ) ) {
 		$all_classes_raw = array_values( array_unique( $all_classes_raw ) );
 		usort( $all_classes_raw, 'strnatcasecmp' );
+	} else {
+		$all_classes_raw = array();
 	}
 
 	$available_sections = array();
@@ -309,8 +300,7 @@ function educore_exams_report_view(): void {
 		$clean_class        = trim( str_ireplace( 'Class ', '', $filter_class ) );
 		$available_sections = $wpdb->get_col(
 			$wpdb->prepare(
-				'SELECT DISTINCT section_name FROM %i WHERE (class_name = %s OR class_name = %s) AND section_name != %s ORDER BY sort_order ASC, section_name ASC',
-				$table_units,
+				"SELECT DISTINCT section_name FROM `{$table_units}` WHERE (class_name = %s OR class_name = %s) AND section_name != %s ORDER BY sort_order ASC, section_name ASC",
 				$filter_class,
 				$clean_class,
 				''
@@ -346,83 +336,427 @@ function educore_exams_report_view(): void {
 		: 'Academic_Transcript_' . $filter_student . '.xls';
 	?>
 
-	<style>
-		/* Multi-Component Transcript & Overall Performance Styles */
-		.ifs-transcript-marks-table th,
-		.ifs-transcript-marks-table td {
-			padding: 4px 5px;
-			font-size: 11px;
-			border: 1px solid #94a3b8;
-			text-align: center;
+	<style id="educore-transcript-custom-styles">
+		.ifs-educore-report-card-container {
+			background: #ffffff;
+			border: 4px solid #3f5e29;
+			outline: 2px solid #84a968;
+			outline-offset: -8px;
+			padding: 18px 22px;
+			max-width: 960px;
+			margin: 0 auto;
+			box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+			color: #111827;
+			font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+			box-sizing: border-box;
 		}
-		.ifs-transcript-marks-table thead th {
-			background: #f1f5f9;
-			color: #0f172a;
+		.ifs-transcript-top-banner {
+			text-align: center;
+			margin-bottom: 4px;
+		}
+		.ifs-school-name-text {
+			font-size: 20px;
 			font-weight: 800;
+			color: #2f4820;
+			margin: 0 0 2px 0;
+			line-height: 1.2;
+			letter-spacing: 0.3px;
+			text-transform: uppercase;
+		}
+		.ifs-school-address-text {
+			font-size: 11px;
+			color: #374151;
+			font-weight: 600;
 			line-height: 1.25;
 		}
-		.ifs-overall-perf-box {
-			border: 1.5px solid #334155;
-			border-radius: 6px;
-			overflow: hidden;
+		.ifs-transcript-exam-heading {
+			font-size: 15.5px;
+			font-weight: 800;
+			color: #2f4820;
+			margin: 3px 0 4px 0;
+			line-height: 1.2;
+		}
+		.ifs-transcript-logo-wrap {
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			margin: 3px 0 5px 0;
+		}
+		.ifs-transcript-logo {
+			width: 54px;
+			height: 54px;
+			max-width: 54px;
+			max-height: 54px;
+			object-fit: contain;
+			display: block;
+		}
+		.ifs-transcript-header-grid {
+			display: flex;
+			justify-content: space-between;
+			align-items: flex-start;
+			gap: 12px;
+			margin-bottom: 6px;
+		}
+		.ifs-transcript-center-meta {
+			flex: 1;
+			text-align: center;
+		}
+		.ifs-transcript-title-line {
+			text-align: center;
+			font-size: 15px;
+			font-weight: 900;
+			letter-spacing: 0.6px;
+			color: #dc2626;
+			margin: 0 0 6px 0;
+			text-transform: uppercase;
+		}
+		.ifs-class-sec-roll-box {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			border: 1.5px solid #3f5e29;
+			padding: 3px 12px;
+			font-size: 11.5px;
+			font-weight: 700;
+			color: #111827;
+			background: #ffffff;
+			max-width: 460px;
+			margin: 0 auto;
+		}
+		.ifs-grading-scale-table {
+			border-collapse: collapse;
+			font-size: 8.5px;
+			width: 155px;
 			background: #ffffff;
 		}
+		.ifs-grading-scale-table th,
+		.ifs-grading-scale-table td {
+			border: 1px solid #4b5563;
+			padding: 1px 4px;
+			text-align: center;
+			line-height: 1.15;
+		}
+		.ifs-grading-scale-table th {
+			background: #eef4e8;
+			font-weight: 800;
+			color: #1f2937;
+		}
+		.ifs-meta-info-grid {
+			display: grid;
+			grid-template-columns: 1.15fr 0.85fr;
+			gap: 1px 20px;
+			margin-bottom: 6px;
+			font-size: 11.5px;
+			padding: 2px 4px;
+		}
+		.ifs-meta-row {
+			display: flex;
+			align-items: baseline;
+			padding: 1px 0;
+		}
+		.ifs-meta-row .lbl {
+			width: 130px;
+			font-weight: 700;
+			color: #1f2937;
+			flex-shrink: 0;
+		}
+		.ifs-meta-row .val {
+			flex: 1;
+			color: #111827;
+			font-weight: 600;
+		}
+		.ifs-student-highlight-name {
+			color: #dc2626 !important;
+			font-weight: 800 !important;
+			font-size: 12.5px;
+			text-transform: uppercase;
+		}
+		.ifs-student-highlight-red {
+			color: #dc2626 !important;
+			font-weight: 700 !important;
+		}
+		.ifs-transcript-marks-table {
+			width: 100%;
+			border-collapse: collapse;
+			margin-bottom: 5px;
+			font-size: 10px;
+		}
+		.ifs-transcript-marks-table th,
+		.ifs-transcript-marks-table td {
+			padding: 2.5px 4px;
+			border: 1px solid #4b5563;
+			text-align: center;
+			line-height: 1.2;
+		}
+		.ifs-transcript-marks-table thead th {
+			background: #3f5e29;
+			color: #ffffff;
+			font-weight: 700;
+		}
+		.ifs-transcript-marks-table tbody td {
+			background: #ffffff;
+			color: #111827;
+			font-weight: 600;
+		}
+		.ifs-transcript-marks-table tfoot tr {
+			background: #d8e6cc;
+			font-weight: 800;
+			color: #111827;
+		}
+		.ifs-attendance-strip {
+			display: grid;
+			grid-template-columns: repeat(4, 1fr);
+			border: 1px solid #4b5563;
+			background: #e6f0dc;
+			font-size: 10.5px;
+			font-weight: 700;
+			color: #111827;
+			margin-bottom: 5px;
+		}
+		.ifs-attendance-strip > span {
+			padding: 3px 6px;
+			border-right: 1px solid #9ca3af;
+			text-align: center;
+		}
+		.ifs-attendance-strip > span:last-child {
+			border-right: none;
+		}
+		.ifs-three-perf-grid {
+			display: grid;
+			grid-template-columns: 1.15fr 0.75fr 1.1fr;
+			gap: 6px;
+			margin-bottom: 5px;
+			align-items: stretch;
+		}
+		.ifs-perf-col-box {
+			border: 1px solid #4b5563;
+			background: #ffffff;
+		}
+		.ifs-perf-col-header {
+			background: #b7cf9f;
+			color: #111827;
+			font-weight: 800;
+			font-size: 10.5px;
+			text-align: center;
+			padding: 2px 6px;
+			border-bottom: 1px solid #4b5563;
+		}
+		.ifs-perf-col-body {
+			padding: 4px 8px;
+			font-size: 10px;
+		}
+		.ifs-eval-item {
+			display: flex;
+			justify-content: space-between;
+			padding: 1px 0;
+			color: #111827;
+			font-weight: 600;
+		}
+		.ifs-eval-item strong {
+			font-weight: 800;
+		}
+		.ifs-overall-perf-box {
+			border: 1.5px solid #2f4820;
+			background: #ffffff;
+			margin-bottom: 5px;
+		}
 		.ifs-overall-perf-title {
-			background: #0f172a;
+			background: #3f5e29;
 			color: #ffffff;
 			text-align: center;
 			font-weight: 800;
-			font-size: 11.5px;
-			padding: 5px 8px;
+			font-size: 10.5px;
+			padding: 2.5px 8px;
 			letter-spacing: 0.4px;
 		}
 		.ifs-overall-perf-table {
 			width: 100%;
 			border-collapse: collapse;
-			font-size: 11px;
+			font-size: 9.5px;
 		}
 		.ifs-overall-perf-table th,
 		.ifs-overall-perf-table td {
-			border: 1px solid #cbd5e1;
-			padding: 4px 6px;
+			border: 1px solid #4b5563;
+			padding: 2px 4px;
 			text-align: center;
+			font-weight: 700;
 		}
 		.ifs-overall-perf-table th {
-			background: #f8fafc;
+			background: #d8e6cc;
+			color: #111827;
 			font-weight: 800;
-			color: #1e293b;
+		}
+		.ifs-overall-summary-row {
+			background: #e6f0dc !important;
+			font-weight: 800;
+			font-size: 10.5px;
+		}
+		.ifs-promoted-green-bar {
+			display: grid;
+			grid-template-columns: 1fr 1fr 1fr;
+			background: #3f5e29;
+			color: #ffffff;
+			font-size: 11px;
+			font-weight: 800;
+			padding: 4px 10px;
+			border: 1px solid #2f4820;
+		}
+		.ifs-remarks-box {
+			border: 1px solid #4b5563;
+			border-top: none;
+			background: #e6f0dc;
+			padding: 4px 8px;
+			font-size: 10.5px;
+			font-weight: 700;
+			color: #111827;
+			margin-bottom: 5px;
 		}
 		.ifs-shortcut-note {
-			font-size: 10.5px;
-			color: #334155;
-			margin-top: 8px;
-			line-height: 1.4;
+			border: 1px solid #4b5563;
+			background: #ffffff;
+			padding: 3px 8px;
+			font-size: 9px;
+			color: #1f2937;
+			line-height: 1.25;
 			font-weight: 600;
 		}
+		.ifs-sign-three-grid {
+			display: grid;
+			grid-template-columns: repeat(3, 1fr);
+			gap: 20px;
+			margin-top: 30px;
+			align-items: end;
+			text-align: center;
+		}
+		.ifs-sign-col {
+			display: flex;
+			flex-direction: column;
+			align-items: center;
+			justify-content: flex-end;
+		}
+		.ifs-sig-img-box {
+			max-width: 100px !important;
+			max-height: 32px !important;
+			width: auto !important;
+			height: auto !important;
+			margin: 0 auto 2px auto !important;
+			object-fit: contain !important;
+			display: block !important;
+		}
+		.ifs-sign-bar {
+			width: 85%;
+			border-top: 1px solid #111827;
+			padding-top: 2px;
+			font-size: 10px;
+			font-weight: 700;
+			color: #111827;
+		}
+		.ifs-sign-sub {
+			font-size: 9px;
+			color: #374151;
+			font-weight: 600;
+			margin-top: 1px;
+		}
+		.ifs-pub-date-footer {
+			text-align: center;
+			font-size: 10px;
+			color: #111827;
+			font-weight: 700;
+			margin-top: 10px;
+		}
+		.ifs-col-hidden {
+			display: none !important;
+		}
+
 		@media print {
-			.ifs-educore-report-card-container,
-			.ifs-educore-tabulation-container {
-				box-shadow: none !important;
-				border: none !important;
-				padding: 0 !important;
+			@page {
+				size: A4 portrait;
+				margin: 5mm 7mm;
+			}
+			html,
+			body {
+				background: #ffffff !important;
 				margin: 0 !important;
+				padding: 0 !important;
 				width: 100% !important;
+				-webkit-print-color-adjust: exact !important;
+				print-color-adjust: exact !important;
+				color-adjust: exact !important;
 			}
-			.ifs-educore-tabulation-scroll-wrapper {
-				overflow: visible !important;
+			.no-print,
+			#adminmenumain,
+			#wpadminbar,
+			.ifs-educore-header-block,
+			.ifs-educore-bento-filter-card,
+			.ifs-report-actions-bar {
+				display: none !important;
 			}
-			.ifs-educore-tabulation-table thead,
-			.ifs-transcript-marks-table thead {
-				display: table-header-group;
+			#wpcontent,
+			#wpbody,
+			#wpbody-content,
+			.ifs-educore-report-root {
+				margin: 0 !important;
+				padding: 0 !important;
+				width: 100% !important;
+				max-width: 100% !important;
+				background: #ffffff !important;
 			}
-			.ifs-educore-tabulation-table tr,
-			.ifs-transcript-marks-table tr,
-			.ifs-sign-four-grid,
-			.ifs-educore-sign-row,
-			.ifs-eval-dashboard-grid,
-			.ifs-promotion-strip {
-				page-break-inside: avoid;
-				break-inside: avoid;
+			.ifs-educore-report-card-container,
+			.ifs-educore-report-card-container * {
+				visibility: visible !important;
+				opacity: 1 !important;
+				-webkit-print-color-adjust: exact !important;
+				print-color-adjust: exact !important;
+				color-adjust: exact !important;
+			}
+			.ifs-educore-report-card-container {
+				display: block !important;
+				max-width: 100% !important;
+				width: 100% !important;
+				margin: 0 !important;
+				padding: 12px 16px !important;
+				box-shadow: none !important;
+				border: 4px solid #3f5e29 !important;
+				outline: 2px solid #84a968 !important;
+				outline-offset: -6px !important;
+				page-break-inside: avoid !important;
+				break-inside: avoid !important;
+			}
+			.ifs-transcript-logo {
+				width: 50px !important;
+				height: 50px !important;
+				max-width: 50px !important;
+				max-height: 50px !important;
+			}
+			.ifs-sig-img-box {
+				max-width: 95px !important;
+				max-height: 28px !important;
+			}
+			.ifs-transcript-marks-table thead th,
+			.ifs-overall-perf-title,
+			.ifs-promoted-green-bar {
+				background-color: #3f5e29 !important;
+				color: #ffffff !important;
+			}
+			.ifs-perf-col-header {
+				background-color: #b7cf9f !important;
+				color: #111827 !important;
+			}
+			.ifs-attendance-strip,
+			.ifs-remarks-box,
+			.ifs-overall-summary-row {
+				background-color: #e6f0dc !important;
+				color: #111827 !important;
+			}
+			.ifs-transcript-marks-table tfoot tr,
+			.ifs-overall-perf-table th {
+				background-color: #d8e6cc !important;
+				color: #111827 !important;
+			}
+			.ifs-student-highlight-name,
+			.ifs-student-highlight-red,
+			.ifs-transcript-title-line {
+				color: #dc2626 !important;
 			}
 		}
 	</style>
@@ -463,14 +797,18 @@ function educore_exams_report_view(): void {
 						<select name="exam_id" id="ifs_educore_report_exam_select" class="ifs-educore-select-field" required>
 							<option value=""><?php esc_html_e( '-- Choose Exam --', 'ifsedu-school-management' ); ?></option>
 							<?php
-							foreach ( $exams as $ex ) :
-								$ex_y   = ! empty( $ex->start_date ) ? substr( (string) $ex->start_date, 0, 4 ) : ( ! empty( $ex->att_start_date ) ? substr( (string) $ex->att_start_date, 0, 4 ) : '' );
-								$ex_lbl = trim( (string) $ex->exam_name ) . ( $ex_y ? ' (' . $ex_y . ')' : '' );
-								?>
-								<option value="<?php echo (int) $ex->id; ?>" <?php selected( $filter_exam, (int) $ex->id ); ?>>
-									<?php echo esc_html( $ex_lbl ); ?>
-								</option>
-							<?php endforeach; ?>
+							if ( ! empty( $exams ) ) :
+								foreach ( $exams as $ex ) :
+									$ex_y   = ! empty( $ex->start_date ) ? substr( (string) $ex->start_date, 0, 4 ) : ( ! empty( $ex->att_start_date ) ? substr( (string) $ex->att_start_date, 0, 4 ) : '' );
+									$ex_lbl = trim( (string) $ex->exam_name ) . ( $ex_y ? ' (' . $ex_y . ')' : '' );
+									?>
+									<option value="<?php echo (int) $ex->id; ?>" <?php selected( $filter_exam, (int) $ex->id ); ?>>
+										<?php echo esc_html( $ex_lbl ); ?>
+									</option>
+									<?php
+								endforeach;
+							endif;
+							?>
 						</select>
 					</div>
 
@@ -507,11 +845,17 @@ function educore_exams_report_view(): void {
 						</label>
 						<select name="section_name" id="ifs_educore_section_filter" class="ifs-educore-select-field">
 							<option value=""><?php esc_html_e( '-- All Sections --', 'ifsedu-school-management' ); ?></option>
-							<?php foreach ( $available_sections as $sec_val ) : ?>
-								<option value="<?php echo esc_attr( (string) $sec_val ); ?>" <?php selected( $filter_section, (string) $sec_val ); ?>>
-									<?php echo esc_html( (string) $sec_val ); ?>
-								</option>
-							<?php endforeach; ?>
+							<?php
+							if ( ! empty( $available_sections ) ) :
+								foreach ( $available_sections as $sec_val ) :
+									?>
+									<option value="<?php echo esc_attr( (string) $sec_val ); ?>" <?php selected( $filter_section, (string) $sec_val ); ?>>
+										<?php echo esc_html( (string) $sec_val ); ?>
+									</option>
+									<?php
+								endforeach;
+							endif;
+							?>
 						</select>
 					</div>
 
@@ -545,40 +889,35 @@ function educore_exams_report_view(): void {
 			if ( empty( $filter_student ) ) {
 				echo '<div class="ifs-educore-bento-filter-card no-print" style="text-align:center; color:#64748b; padding:28px;"><strong>' . esc_html__( 'Please select a specific student from the Target Student dropdown to generate the transcript.', 'ifsedu-school-management' ) . '</strong></div>';
 			} else {
-				// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$student = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d LIMIT 1', $table_students, $filter_student ) );
-				$exam    = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d LIMIT 1', $table_exams, $filter_exam ) );
+				// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$student = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table_students}` WHERE id = %d LIMIT 1", $filter_student ) );
+				$exam    = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table_exams}` WHERE id = %d LIMIT 1", $filter_exam ) );
 
 				$results = $wpdb->get_results(
 					$wpdb->prepare(
-						'SELECT r.*, 
+						"SELECT r.*, 
 								MIN(COALESCE(s.subject_order, 999)) AS subject_order,
 								MAX(COALESCE(s.cq_marks, 0)) AS cfg_cq_marks,
 								MAX(COALESCE(s.mcq_marks, 0)) AS cfg_mcq_marks,
 								MAX(COALESCE(s.practical_marks, 0)) AS cfg_pr_marks,
 								MAX(s.breakdown_data) AS cfg_breakdown
-						 FROM %i r
-						 LEFT JOIN %i u ON (u.class_name = r.class_name OR u.class_name = TRIM(REPLACE(r.class_name, %s, %s)))
-						 LEFT JOIN %i s ON (s.class_id = u.id AND s.subject_name = r.subject_name)
+						 FROM `{$table_results}` r
+						 LEFT JOIN `{$table_units}` u ON (u.class_name = r.class_name OR u.class_name = TRIM(REPLACE(r.class_name, %s, %s)))
+						 LEFT JOIN `{$table_subjects}` s ON (s.class_id = u.id AND s.subject_name = r.subject_name)
 						 WHERE r.exam_id = %d AND r.student_id = %d 
 						 GROUP BY r.id
-						 ORDER BY subject_order ASC, r.subject_name ASC',
-						$table_results,
-						$table_units,
+						 ORDER BY subject_order ASC, r.subject_name ASC",
 						'Class ',
 						'',
-						$table_subjects,
 						$filter_exam,
 						$filter_student
 					)
 				);
 
-				// Batch load highest marks per subject for this exam.
 				$highest_marks_map = array();
 				$raw_highs         = $wpdb->get_results(
 					$wpdb->prepare(
-						'SELECT subject_name, MAX(obtained_marks) AS max_obt FROM %i WHERE exam_id = %d GROUP BY subject_name',
-						$table_results,
+						"SELECT subject_name, MAX(obtained_marks) AS max_obt FROM `{$table_results}` WHERE exam_id = %d GROUP BY subject_name",
 						$filter_exam
 					)
 				);
@@ -592,8 +931,7 @@ function educore_exams_report_view(): void {
 				if ( $has_exam_att_table ) {
 					$raw_att = $wpdb->get_results(
 						$wpdb->prepare(
-							'SELECT subject_name, status FROM %i WHERE exam_id = %d AND student_id = %d',
-							$table_exam_att,
+							"SELECT subject_name, status FROM `{$table_exam_att}` WHERE exam_id = %d AND student_id = %d",
 							$filter_exam,
 							$filter_student
 						)
@@ -605,12 +943,11 @@ function educore_exams_report_view(): void {
 					}
 				}
 
-				// Calculate dynamic merit position in class & section for this student.
-				$student_merit_position   = '—';
-				$section_merit_position   = '—';
-				$target_cls_for_rank      = $student && ! empty( $student->class_name ) ? (string) $student->class_name : $filter_class;
-				$target_sec_for_rank      = $student && ! empty( $student->section_name ) ? trim( (string) $student->section_name ) : '';
-				$clean_rank_cls           = trim( str_ireplace( 'Class ', '', $target_cls_for_rank ) );
+				$student_merit_position = '—';
+				$section_merit_position = '—';
+				$target_cls_for_rank    = $student && ! empty( $student->class_name ) ? (string) $student->class_name : $filter_class;
+				$target_sec_for_rank    = $student && ! empty( $student->section_name ) ? trim( (string) $student->section_name ) : '';
+				$clean_rank_cls         = trim( str_ireplace( 'Class ', '', $target_cls_for_rank ) );
 
 				if ( ! empty( $target_cls_for_rank ) ) {
 					$class_rank_rows = $wpdb->get_results(
@@ -622,12 +959,10 @@ function educore_exams_report_view(): void {
 								SUM(r.obtained_marks) AS tot_marks,
 								AVG(r.gpa) AS avg_gpa,
 								SUM(CASE WHEN UPPER(TRIM(r.grade)) = 'F' OR r.gpa <= 0 THEN 1 ELSE 0 END) AS fail_cnt
-							 FROM %i s
-							 INNER JOIN %i r ON r.student_id = s.id AND r.exam_id = %d
+							 FROM `{$table_students}` s
+							 INNER JOIN `{$table_results}` r ON r.student_id = s.id AND r.exam_id = %d
 							 WHERE s.status = %s AND (s.class_name = %s OR s.class_name = %s)
 							 GROUP BY s.id, s.roll_no, s.section_name",
-							$table_students,
-							$table_results,
 							$filter_exam,
 							'Active',
 							$target_cls_for_rank,
@@ -649,7 +984,7 @@ function educore_exams_report_view(): void {
 						}
 						usort(
 							$passed_pool,
-							static function ( $a, $b ): int {
+							function ( $a, $b ) {
 								if ( abs( $b['gpa'] - $a['gpa'] ) > 0.001 ) {
 									return ( $b['gpa'] < $a['gpa'] ) ? -1 : 1;
 								}
@@ -695,8 +1030,7 @@ function educore_exams_report_view(): void {
 
 				$student_present_days = (int) $wpdb->get_var(
 					$wpdb->prepare(
-						"SELECT COUNT(id) FROM %i WHERE student_id = %d AND (status = 'Present' OR status = 'Late') AND attendance_date BETWEEN %s AND %s",
-						$table_attendance,
+						"SELECT COUNT(id) FROM `{$table_attendance}` WHERE student_id = %d AND (status = 'Present' OR status = 'Late') AND attendance_date BETWEEN %s AND %s",
 						$filter_student,
 						$att_start_date,
 						$att_end_date
@@ -713,7 +1047,6 @@ function educore_exams_report_view(): void {
 					$total_marks_all    = 0;
 					$obtained_marks_all = 0;
 
-					// Cumulative column totals for Class Activity & Exam Evaluation.
 					$sum_ca_full  = 0;
 					$sum_mt_obt   = 0;
 					$sum_cp_obt   = 0;
@@ -730,13 +1063,12 @@ function educore_exams_report_view(): void {
 					$prepared_rows = array();
 
 					foreach ( $results as $r ) {
-						$full_m = (float) $r->total_marks;
+						$full_m           = (float) $r->total_marks;
 						$total_marks_all += $full_m;
 
 						$sub_att    = $student_att_map[ $r->subject_name ] ?? 'Present';
 						$row_absent = ( 'Absent' === $sub_att );
 
-						// Parse component_marks JSON if custom breakdown was entered.
 						$comp_map = array();
 						if ( ! empty( $r->component_marks ) ) {
 							$dec = json_decode( (string) $r->component_marks, true );
@@ -747,7 +1079,6 @@ function educore_exams_report_view(): void {
 							}
 						}
 
-						// Parse subject's configured breakdown_data for Class Activity / Exam Evaluation full marks.
 						$ca_full_m = 0.0;
 						$ex_full_m = $full_m;
 						if ( ! empty( $r->cfg_breakdown ) ) {
@@ -771,14 +1102,13 @@ function educore_exams_report_view(): void {
 							}
 						}
 
-						// Resolve individual component values (MT, CP, Att, Sub, Obj, L/M).
 						$mt_val  = $comp_map['mt'] ?? ( $comp_map['m.t'] ?? ( $comp_map['monthly test'] ?? null ) );
 						$cp_val  = $comp_map['cp'] ?? ( $comp_map['c.p'] ?? ( $comp_map['class performance'] ?? null ) );
 						$att_val = $comp_map['att'] ?? ( $comp_map['attendance'] ?? null );
 
 						$sub_val = $comp_map['sub'] ?? ( $comp_map['subjective'] ?? ( $comp_map['cq'] ?? ( isset( $r->cq_marks ) && '' !== (string) $r->cq_marks ? (float) $r->cq_marks : null ) ) );
 						$obj_val = $comp_map['obj'] ?? ( $comp_map['objective'] ?? ( $comp_map['mcq'] ?? ( isset( $r->mcq_marks ) && '' !== (string) $r->mcq_marks ? (float) $r->mcq_marks : null ) ) );
-						$lm_val  = $comp_map['l/m'] ?? ( $comp_map['lab'] ?? ( $comp_map['mock'] ?? ( $comp_map['practical'] ?? ( isset( $r->practical_marks ) && '' !== (string) $r->practical_marks ? (float) $r->practical_marks : 0.0 ) ) ) );
+						$lm_val  = $comp_map['l/m'] ?? ( $comp_map['lab'] ?? ( $comp_map['lap'] ?? ( $comp_map['mock'] ?? ( $comp_map['practical'] ?? ( isset( $r->practical_marks ) && '' !== (string) $r->practical_marks ? (float) $r->practical_marks : 0.0 ) ) ) ) );
 
 						if ( null !== $mt_val || null !== $cp_val || null !== $att_val || $ca_full_m > 0 ) {
 							$has_ca_cols = true;
@@ -840,7 +1170,6 @@ function educore_exams_report_view(): void {
 						}
 					}
 
-					// Cumulative Term Contribution Calculation (Overall Performance Box).
 					$enable_term_contrib = isset( $exam->enable_term_contrib ) ? (string) $exam->enable_term_contrib : 'no';
 					$current_weight_pct  = isset( $exam->weightage_pct ) ? (float) $exam->weightage_pct : 100.0;
 					$term_weights_map    = ! empty( $exam->term_weights_json ) ? json_decode( (string) $exam->term_weights_json, true ) : array();
@@ -854,15 +1183,15 @@ function educore_exams_report_view(): void {
 							$in_prev_ph = implode( ',', array_fill( 0, count( $prev_ids ), '%d' ) );
 							$prev_exams = $wpdb->get_results(
 								$wpdb->prepare(
-									"SELECT id, exam_name FROM %i WHERE id IN ({$in_prev_ph})",
-									array_merge( array( $table_exams ), $prev_ids )
+									"SELECT id, exam_name FROM `{$table_exams}` WHERE id IN ({$in_prev_ph})",
+									$prev_ids
 								),
 								OBJECT_K
 							);
 							$prev_sums  = $wpdb->get_results(
 								$wpdb->prepare(
-									"SELECT exam_id, SUM(obtained_marks) AS obt_sum, SUM(total_marks) AS tot_sum FROM %i WHERE student_id = %d AND exam_id IN ({$in_prev_ph}) GROUP BY exam_id",
-									array_merge( array( $table_results, $filter_student ), $prev_ids )
+									"SELECT exam_id, SUM(obtained_marks) AS obt_sum, SUM(total_marks) AS tot_sum FROM `{$table_results}` WHERE student_id = %d AND exam_id IN ({$in_prev_ph}) GROUP BY exam_id",
+									array_merge( array( $filter_student ), $prev_ids )
 								),
 								OBJECT_K
 							);
@@ -887,9 +1216,8 @@ function educore_exams_report_view(): void {
 							}
 						}
 
-						// Add Current Exam Contribution.
-						$curr_short_title = preg_replace( '/\s*-\s*\d{4}$/', '', (string) $exam->exam_name );
-						$curr_weighted    = round( ( $obtained_marks_all * $current_weight_pct ) / 100, 2 );
+						$curr_short_title     = preg_replace( '/\s*-\s*\d{4}$/', '', (string) $exam->exam_name );
+						$curr_weighted        = round( ( $obtained_marks_all * $current_weight_pct ) / 100, 2 );
 						$grand_weighted_obt  += $curr_weighted;
 						$grand_weighted_full += round( ( $total_marks_all * $current_weight_pct ) / 100, 2 );
 
@@ -901,15 +1229,12 @@ function educore_exams_report_view(): void {
 						);
 					}
 
-					// Safely resolve class teacher name.
 					$class_teacher_name = '—';
-					$has_ct_col         = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $table_units, 'class_teacher_id' ) );
+					$has_ct_col         = $wpdb->get_var( $wpdb->prepare( "SHOW COLUMNS FROM `{$table_units}` LIKE %s", 'class_teacher_id' ) );
 					if ( ! empty( $has_ct_col ) ) {
 						$ct_val = (string) $wpdb->get_var(
 							$wpdb->prepare(
-								'SELECT st.full_name FROM %i u INNER JOIN %i st ON u.class_teacher_id = st.id WHERE (u.class_name = %s OR u.class_name = %s) LIMIT 1',
-								$table_units,
-								$table_staff,
+								"SELECT st.full_name FROM `{$table_units}` u INNER JOIN `{$table_staff}` st ON u.class_teacher_id = st.id WHERE (u.class_name = %s OR u.class_name = %s) LIMIT 1",
 								$filter_class,
 								$clean_filter_class
 							)
@@ -920,10 +1245,7 @@ function educore_exams_report_view(): void {
 					} else {
 						$ct_val = (string) $wpdb->get_var(
 							$wpdb->prepare(
-								'SELECT st.full_name FROM %i ts INNER JOIN %i u ON ts.class_id = u.id INNER JOIN %i st ON ts.teacher_id = st.id WHERE (u.class_name = %s OR u.class_name = %s) LIMIT 1',
-								$table_teacher_subjects,
-								$table_units,
-								$table_staff,
+								"SELECT st.full_name FROM `{$table_teacher_subjects}` ts INNER JOIN `{$table_units}` u ON ts.class_id = u.id INNER JOIN `{$table_staff}` st ON ts.teacher_id = st.id WHERE (u.class_name = %s OR u.class_name = %s) LIMIT 1",
 								$filter_class,
 								$clean_filter_class
 							)
@@ -937,6 +1259,8 @@ function educore_exams_report_view(): void {
 					$promoted_class_text = ( $has_failed || $any_subject_absent )
 						? __( 'Not Promoted', 'ifsedu-school-management' )
 						: educore_get_next_promoted_class_label( $target_cls_for_rank );
+
+					$student_export_name = 'Transcript_' . sanitize_file_name( (string) ( $student->full_name ?? 'Student' ) ) . '_Roll_' . ( $student->roll_no ?? '' ) . '.xls';
 					?>
 
 					<div class="ifs-report-actions-bar no-print">
@@ -948,11 +1272,11 @@ function educore_exams_report_view(): void {
 						</div>
 
 						<div style="display:flex; gap:8px;">
-							<button type="button" onclick="printIsolatedElement('printableMarksheetCard', 'portrait');" class="ifs-report-action-btn pdf">
+							<button type="button" onclick="window.print();" class="ifs-report-action-btn pdf">
 								<span class="dashicons dashicons-printer"></span>
 								<?php esc_html_e( 'Download / Print Transcript', 'ifsedu-school-management' ); ?>
 							</button>
-							<button type="button" id="btnExportMarksheetExcel" class="ifs-report-action-btn excel">
+							<button type="button" id="btnExportMarksheetExcel" onclick="educoreExportToExcel('printableMarksheetCard', '<?php echo esc_js( $student_export_name ); ?>');" class="ifs-report-action-btn excel">
 								<span class="dashicons dashicons-media-spreadsheet"></span>
 								<?php esc_html_e( 'Export Excel (.xls)', 'ifsedu-school-management' ); ?>
 							</button>
@@ -961,29 +1285,35 @@ function educore_exams_report_view(): void {
 
 					<div class="ifs-educore-report-card-container" id="printableMarksheetCard">
 
-						<div class="ifs-transcript-header-grid">
-							<div class="ifs-school-identity-box">
-								<div style="display:flex; align-items:center; gap:10px;">
-									<?php if ( ! empty( $school_logo ) ) : ?>
-										<img src="<?php echo esc_url( (string) $school_logo ); ?>" alt="<?php esc_attr_e( 'Logo', 'ifsedu-school-management' ); ?>" style="height:52px; width:auto; object-fit:contain;">
+						<div class="ifs-transcript-top-banner">
+							<h1 class="ifs-school-name-text"><?php echo esc_html( (string) $school_name ); ?></h1>
+							<?php if ( ! empty( $school_address ) || ! empty( $school_phone ) ) : ?>
+								<div class="ifs-school-address-text">
+									<?php echo esc_html( (string) $school_address ); ?>
+									<?php if ( ! empty( $school_phone ) ) : ?>
+										| Mobile: <?php echo esc_html( (string) $school_phone ); ?>
 									<?php endif; ?>
-									<div>
-										<h1 class="ifs-school-name-text" style="margin:0;"><?php echo esc_html( (string) $school_name ); ?></h1>
-										<?php if ( ! empty( $school_address ) || ! empty( $school_phone ) ) : ?>
-											<div class="ifs-school-address-text">
-												<?php echo esc_html( (string) $school_address ); ?>
-												<?php if ( ! empty( $school_phone ) ) : ?>
-													| Mobile: <?php echo esc_html( (string) $school_phone ); ?>
-												<?php endif; ?>
-											</div>
-										<?php endif; ?>
-									</div>
 								</div>
-								<div class="ifs-transcript-exam-badge">
-									<?php echo esc_html( $exam ? (string) $exam->exam_name : '' ); ?>
+							<?php endif; ?>
+							<div class="ifs-transcript-exam-heading">
+								<?php echo esc_html( $exam ? (string) $exam->exam_name : '' ); ?>
+							</div>
+							<?php if ( ! empty( $school_logo ) ) : ?>
+								<div class="ifs-transcript-logo-wrap">
+									<img src="<?php echo esc_url( (string) $school_logo ); ?>" alt="<?php esc_attr_e( 'Logo', 'ifsedu-school-management' ); ?>" class="ifs-transcript-logo" width="54" height="54">
 								</div>
-								<div style="font-size:13px; font-weight:800; color:#0f172a; margin-top:4px;">
-									<?php esc_html_e( 'Class:', 'ifsedu-school-management' ); ?> <?php echo esc_html( $student ? (string) $student->class_name : $filter_class ); ?>
+							<?php endif; ?>
+						</div>
+
+						<div class="ifs-transcript-header-grid">
+							<div style="width: 155px; visibility: hidden;" class="no-print"></div>
+
+							<div class="ifs-transcript-center-meta">
+								<div class="ifs-transcript-title-line"><?php esc_html_e( 'ACADEMIC TRANSCRIPT', 'ifsedu-school-management' ); ?></div>
+								<div class="ifs-class-sec-roll-box">
+									<span><?php esc_html_e( 'Class:', 'ifsedu-school-management' ); ?> <?php echo esc_html( $student ? (string) $student->class_name : $filter_class ); ?></span>
+									<span><?php esc_html_e( 'Section :', 'ifsedu-school-management' ); ?> <?php echo esc_html( ! empty( $student->section_name ) ? (string) $student->section_name : '' ); ?></span>
+									<span class="col-roll-cell"><?php esc_html_e( 'Roll:', 'ifsedu-school-management' ); ?> <?php echo esc_html( $student ? (string) $student->roll_no : '—' ); ?></span>
 								</div>
 							</div>
 
@@ -1009,35 +1339,15 @@ function educore_exams_report_view(): void {
 							</div>
 						</div>
 
-						<div class="ifs-transcript-title-line"><?php esc_html_e( 'ACADEMIC TRANSCRIPT', 'ifsedu-school-management' ); ?></div>
-
 						<div class="ifs-meta-info-grid">
 							<div>
-								<div class="ifs-meta-row">
-									<span class="lbl"><?php esc_html_e( 'Section', 'ifsedu-school-management' ); ?></span>
-									<span class="val">: <?php echo esc_html( ! empty( $student->section_name ) ? (string) $student->section_name : '—' ); ?></span>
-								</div>
-								<div class="ifs-meta-row col-roll-cell">
-									<span class="lbl"><?php esc_html_e( 'Roll', 'ifsedu-school-management' ); ?></span>
-									<span class="val">: <strong><?php echo esc_html( $student ? (string) $student->roll_no : '—' ); ?></strong></span>
-								</div>
 								<div class="ifs-meta-row col-name-cell">
 									<span class="lbl"><?php esc_html_e( 'Name of Student', 'ifsedu-school-management' ); ?></span>
-									<span class="val">: <strong style="text-transform:uppercase;"><?php echo esc_html( $student ? (string) $student->full_name : '—' ); ?></strong></span>
+									<span class="val">: <span class="ifs-student-highlight-name"><?php echo esc_html( $student ? (string) $student->full_name : '—' ); ?></span></span>
 								</div>
 								<div class="ifs-meta-row">
 									<span class="lbl"><?php esc_html_e( 'Date of Birth', 'ifsedu-school-management' ); ?></span>
-									<span class="val">: <?php echo esc_html( ( ! empty( $student->dob ) && '1970-01-01' !== $student->dob ) ? gmdate( 'd.m.Y', strtotime( (string) $student->dob ) ) : '—' ); ?></span>
-								</div>
-							</div>
-							<div>
-								<div class="ifs-meta-row col-id-cell">
-									<span class="lbl"><?php esc_html_e( 'Student ID', 'ifsedu-school-management' ); ?></span>
-									<span class="val">: <code><?php echo esc_html( $student ? (string) $student->student_id : '—' ); ?></code></span>
-								</div>
-								<div class="ifs-meta-row">
-									<span class="lbl"><?php esc_html_e( 'Guardian Mobile', 'ifsedu-school-management' ); ?></span>
-									<span class="val">: <?php echo esc_html( ! empty( $student->guardian_phone ) ? (string) $student->guardian_phone : ( ! empty( $student->father_phone ) ? (string) $student->father_phone : '—' ) ); ?></span>
+									<span class="val">: <span class="ifs-student-highlight-red"><?php echo esc_html( ( ! empty( $student->dob ) && '1970-01-01' !== $student->dob ) ? gmdate( 'd.m.Y', strtotime( (string) $student->dob ) ) : '—' ); ?></span></span>
 								</div>
 								<div class="ifs-meta-row">
 									<span class="lbl"><?php esc_html_e( "Father's Name", 'ifsedu-school-management' ); ?></span>
@@ -1052,16 +1362,25 @@ function educore_exams_report_view(): void {
 									<span class="val">: <?php echo esc_html( $class_teacher_name ); ?></span>
 								</div>
 							</div>
+							<div>
+								<div class="ifs-meta-row col-id-cell">
+									<span class="lbl"><?php esc_html_e( 'Student ID', 'ifsedu-school-management' ); ?></span>
+									<span class="val">: <?php echo esc_html( $student ? (string) $student->student_id : '—' ); ?></span>
+								</div>
+								<div class="ifs-meta-row">
+									<span class="lbl"><?php esc_html_e( 'Guardian Mobile', 'ifsedu-school-management' ); ?></span>
+									<span class="val">: <span class="ifs-student-highlight-red"><?php echo esc_html( ! empty( $student->guardian_phone ) ? (string) $student->guardian_phone : ( ! empty( $student->father_phone ) ? (string) $student->father_phone : '—' ) ); ?></span></span>
+								</div>
+							</div>
 						</div>
 
-						<!-- Multi-Tier Subject Marks Breakdown Table (Matches Client PDF Format) -->
 						<table class="ifs-transcript-marks-table">
 							<thead>
 								<tr>
-									<th rowspan="2" style="text-align: left; width: 25%;"><?php esc_html_e( 'Name of Subjects', 'ifsedu-school-management' ); ?></th>
+									<th rowspan="2" style="text-align: left; width: 24%;"><?php esc_html_e( 'Name of Subjects', 'ifsedu-school-management' ); ?></th>
 									<th rowspan="2"><?php esc_html_e( 'Full Marks', 'ifsedu-school-management' ); ?></th>
 									<th colspan="4"><?php esc_html_e( 'Class Activity', 'ifsedu-school-management' ); ?></th>
-									<th colspan="4"><?php esc_html_e( 'Exam Evaluation', 'ifsedu-school-management' ); ?></th>
+									<th colspan="4"><?php esc_html_e( 'Evalution Exam', 'ifsedu-school-management' ); ?></th>
 									<th rowspan="2"><?php esc_html_e( 'Marks Obt.', 'ifsedu-school-management' ); ?></th>
 									<th rowspan="2"><?php esc_html_e( 'Highest Mark', 'ifsedu-school-management' ); ?></th>
 									<th rowspan="2"><?php esc_html_e( 'Grade Point', 'ifsedu-school-management' ); ?></th>
@@ -1090,13 +1409,13 @@ function educore_exams_report_view(): void {
 									<td style="text-align: left; font-weight: 700;">
 										<?php echo sprintf( '%02d. %s', $idx++, esc_html( (string) $r->subject_name ) ); ?>
 										<?php if ( $row_absent ) : ?>
-											<span style="color:#dc2626; font-size:9.5px; font-weight:800;">(Absent)</span>
+											<span style="color:#dc2626; font-size:9px; font-weight:800;">(Absent)</span>
 										<?php endif; ?>
 									</td>
 									<td><?php echo (float) $r->total_marks; ?></td>
 
 									<?php if ( $row_absent ) : ?>
-										<td><?php echo $p_row['ca_full'] > 0 ? (float) $p_row['ca_full'] : '—'; ?></td>
+										<td><?php echo $p_row['ca_full'] > 0 ? (float) $p_row['ca_full'] : ''; ?></td>
 										<td style="color:#dc2626; font-weight:800;">A</td>
 										<td style="color:#dc2626; font-weight:800;">A</td>
 										<td style="color:#dc2626; font-weight:800;">A</td>
@@ -1105,8 +1424,8 @@ function educore_exams_report_view(): void {
 										<td style="color:#dc2626; font-weight:800;">A</td>
 										<td style="color:#dc2626; font-weight:800;">A</td>
 										<td style="color:#dc2626; font-weight:800; background:#fee2e2;">A</td>
-										<td><?php echo $p_row['highest'] > 0 ? (float) $p_row['highest'] : '—'; ?></td>
-										<td style="color:#dc2626; font-weight:800;">0.00</td>
+										<td><?php echo $p_row['highest'] > 0 ? (float) $p_row['highest'] : ''; ?></td>
+										<td style="color:#dc2626; font-weight:800;">0</td>
 										<td style="color:#dc2626; font-weight:800;">A</td>
 									<?php else : ?>
 										<td><?php echo $p_row['ca_full'] > 0 ? (float) $p_row['ca_full'] : ''; ?></td>
@@ -1119,17 +1438,17 @@ function educore_exams_report_view(): void {
 										<td><?php echo null !== $p_row['obj_val'] && $p_row['obj_val'] > 0 ? (float) $p_row['obj_val'] : ''; ?></td>
 										<td><?php echo null !== $p_row['lm_val'] && $p_row['lm_val'] > 0 ? (float) $p_row['lm_val'] : ''; ?></td>
 
-										<td><strong><?php echo isset( $r->obtained_marks ) && '' !== (string) $r->obtained_marks ? (float) $r->obtained_marks : '—'; ?></strong></td>
-										<td><?php echo $p_row['highest'] > 0 ? (float) $p_row['highest'] : (float) $r->obtained_marks; ?></td>
-										<td><strong style="color: <?php echo $row_failed ? '#dc2626' : '#00523c'; ?>;"><?php echo isset( $r->gpa ) && '' !== (string) $r->gpa ? number_format( (float) $r->gpa, 2 ) : '0.00'; ?></strong></td>
-										<td style="font-weight: 800; color: <?php echo $row_failed ? '#dc2626' : '#059669'; ?>;"><?php echo esc_html( ! empty( $r->grade ) ? (string) $r->grade : 'N/A' ); ?></td>
+										<td><strong><?php echo isset( $r->obtained_marks ) && '' !== (string) $r->obtained_marks ? (float) $r->obtained_marks : ''; ?></strong></td>
+										<td><?php echo $p_row['highest'] > 0 ? (float) $p_row['highest'] : ''; ?></td>
+										<td><strong><?php echo isset( $r->gpa ) && '' !== (string) $r->gpa ? number_format( (float) $r->gpa, 2 ) : '0.00'; ?></strong></td>
+										<td style="font-weight: 800; color: <?php echo $row_failed ? '#dc2626' : '#111827'; ?>;"><?php echo esc_html( ! empty( $r->grade ) ? (string) $r->grade : '' ); ?></td>
 									<?php endif; ?>
 								</tr>
 								<?php endforeach; ?>
 							</tbody>
 							<tfoot>
-								<tr style="background:#f8fafc; font-weight:800;">
-									<td style="text-align: left; font-weight: 900;"><?php esc_html_e( 'Total Marks', 'ifsedu-school-management' ); ?></td>
+								<tr>
+									<td style="text-align: left; font-weight: 800;"><?php esc_html_e( 'Total Marks', 'ifsedu-school-management' ); ?></td>
 									<td><?php echo (float) $total_marks_all; ?></td>
 									<td><?php echo $sum_ca_full > 0 ? (float) $sum_ca_full : ''; ?></td>
 									<td><?php echo $has_ca_cols ? (float) $sum_mt_obt : ''; ?></td>
@@ -1139,162 +1458,164 @@ function educore_exams_report_view(): void {
 									<td><?php echo (float) $sum_sub_obt; ?></td>
 									<td><?php echo (float) $sum_obj_obt; ?></td>
 									<td><?php echo (float) $sum_lm_obt; ?></td>
-									<td style="font-size: 12px; font-weight: 900; color: #00523c;"><?php echo (float) $obtained_marks_all; ?></td>
-									<td>—</td>
-									<td style="font-size: 12px; font-weight: 900;"><?php echo esc_html( $final_gpa ); ?></td>
-									<td style="font-size: 12px; font-weight: 900; color: <?php echo ( $any_subject_absent || $has_failed ) ? '#dc2626' : '#059669'; ?>;">
-										<?php echo esc_html( $any_subject_absent ? 'A' : $final_grade ); ?>
-									</td>
+									<td><?php echo (float) $obtained_marks_all; ?></td>
+									<td></td>
+									<td></td>
+									<td></td>
 								</tr>
 							</tfoot>
 						</table>
 
 						<div class="ifs-attendance-strip">
-							<span><?php esc_html_e( 'Working Day:', 'ifsedu-school-management' ); ?> <strong><?php echo (int) $total_working_days; ?></strong></span>
-							<span><?php esc_html_e( 'Present:', 'ifsedu-school-management' ); ?> <strong><?php echo (int) $student_present_days; ?></strong></span>
-							<span><?php esc_html_e( 'Absent:', 'ifsedu-school-management' ); ?> <strong><?php echo (int) $student_absent_days; ?></strong></span>
-							<span><?php esc_html_e( 'Attendance Percentage(%):', 'ifsedu-school-management' ); ?> <strong><?php echo esc_html( (string) $att_percentage ); ?>%</strong></span>
+							<span><?php esc_html_e( 'Working Day :', 'ifsedu-school-management' ); ?> <?php echo (int) $total_working_days; ?></span>
+							<span><?php esc_html_e( 'Present :', 'ifsedu-school-management' ); ?> <?php echo (int) $student_present_days; ?></span>
+							<span><?php esc_html_e( 'Absent :', 'ifsedu-school-management' ); ?> <?php echo (int) $student_absent_days; ?></span>
+							<span><?php esc_html_e( 'Attendance Percentage(%) :', 'ifsedu-school-management' ); ?> <?php echo esc_html( (string) $att_percentage ); ?>%</span>
 						</div>
 
-						<div class="ifs-eval-dashboard-grid">
-							<div class="ifs-eval-section">
-								<div class="ifs-eval-title"><?php esc_html_e( 'Annual Performance & Merit Position', 'ifsedu-school-management' ); ?></div>
-								<div class="ifs-eval-item">
-									<span><?php esc_html_e( 'Total Marks Obtained', 'ifsedu-school-management' ); ?></span>
-									<strong>: <?php echo (float) $obtained_marks_all; ?> / <?php echo (float) $total_marks_all; ?></strong>
-								</div>
-								<div class="ifs-eval-item">
-									<span><?php esc_html_e( 'Average Grade Point', 'ifsedu-school-management' ); ?></span>
-									<strong style="color:#00523c;">: <?php echo esc_html( $final_gpa ); ?></strong>
-								</div>
-								<div class="ifs-eval-item">
-									<span><?php esc_html_e( 'Average Grade', 'ifsedu-school-management' ); ?></span>
-									<strong style="color:<?php echo ( $any_subject_absent || $has_failed ) ? '#dc2626' : '#059669'; ?>;">: <?php echo esc_html( $any_subject_absent ? 'A' : $final_grade ); ?></strong>
-								</div>
-								<div class="ifs-eval-item">
-									<span><?php esc_html_e( 'Merit Position (In Section)', 'ifsedu-school-management' ); ?></span>
-									<strong>: <?php echo esc_html( $section_merit_position ); ?></strong>
+						<div class="ifs-three-perf-grid">
+							<div class="ifs-perf-col-box">
+								<div class="ifs-perf-col-header"><?php esc_html_e( 'Annul Performance', 'ifsedu-school-management' ); ?></div>
+								<div class="ifs-perf-col-body">
+									<div class="ifs-eval-item">
+										<span><?php esc_html_e( 'Total Marks Obtained', 'ifsedu-school-management' ); ?></span>
+										<strong>: <?php echo (float) $obtained_marks_all; ?></strong>
+									</div>
+									<div class="ifs-eval-item">
+										<span><?php esc_html_e( 'Average Grade Point', 'ifsedu-school-management' ); ?></span>
+										<strong>: <?php echo esc_html( $final_gpa ); ?></strong>
+									</div>
+									<div class="ifs-eval-item">
+										<span><?php esc_html_e( 'Average Grade', 'ifsedu-school-management' ); ?></span>
+										<strong style="color:<?php echo ( $any_subject_absent || $has_failed ) ? '#dc2626' : '#111827'; ?>;">: <?php echo esc_html( $any_subject_absent ? 'A' : $final_grade ); ?></strong>
+									</div>
 								</div>
 							</div>
 
-							<?php if ( ! empty( $overall_terms_data ) ) : ?>
-								<div class="ifs-overall-perf-box">
-									<div class="ifs-overall-perf-title"><?php esc_html_e( 'OVERALL PERFORMANCE', 'ifsedu-school-management' ); ?></div>
-									<table class="ifs-overall-perf-table">
-										<thead>
-											<tr>
-												<?php foreach ( $overall_terms_data as $ot_item ) : ?>
-													<th colspan="2">
-														<?php echo esc_html( $ot_item['title'] ); ?><br>
-														<span style="font-size:10px; color:#00523c;">(<?php echo (float) $ot_item['pct']; ?>%)</span>
-													</th>
-												<?php endforeach; ?>
-											</tr>
-											<tr>
-												<?php foreach ( $overall_terms_data as $ot_item ) : ?>
-													<th style="font-size:9.5px;"><?php esc_html_e( 'MARKS', 'ifsedu-school-management' ); ?></th>
-													<th style="font-size:9.5px;"><?php echo (float) $ot_item['pct']; ?>%</th>
-												<?php endforeach; ?>
-											</tr>
-										</thead>
-										<tbody>
-											<tr>
-												<?php foreach ( $overall_terms_data as $ot_item ) : ?>
-													<td><?php echo (float) $ot_item['marks']; ?></td>
-													<td><strong><?php echo (float) $ot_item['weighted']; ?></strong></td>
-												<?php endforeach; ?>
-											</tr>
-											<?php
-											$overall_pct_score = ( $grand_weighted_full > 0 ) ? round( ( $grand_weighted_obt / $grand_weighted_full ) * 100 ) : 0;
-											$overall_grade_arr = ( $has_failed || $any_subject_absent ) ? array( 'F', 0.00 ) : educore_calculate_grade( $grand_weighted_obt, $grand_weighted_full );
-											?>
-											<tr style="background:#f8fafc; font-weight:800;">
-												<td colspan="<?php echo max( 1, count( $overall_terms_data ) ); ?>">
-													<?php esc_html_e( 'TOTAL MARKS(100%):', 'ifsedu-school-management' ); ?> <strong><?php echo (float) $grand_weighted_obt; ?></strong>
-													&nbsp;|&nbsp; <?php esc_html_e( 'AVG:', 'ifsedu-school-management' ); ?> <strong><?php echo (int) $overall_pct_score; ?></strong>
-												</td>
-												<td colspan="<?php echo max( 1, count( $overall_terms_data ) ); ?>">
-													<?php esc_html_e( 'GPA:', 'ifsedu-school-management' ); ?> <strong style="color:#00523c;"><?php echo esc_html( number_format( (float) $overall_grade_arr[1], 2 ) ); ?></strong>
-													&nbsp;|&nbsp; <?php esc_html_e( 'GRADE:', 'ifsedu-school-management' ); ?> <strong style="color:#059669;"><?php echo esc_html( (string) $overall_grade_arr[0] ); ?></strong>
-												</td>
-											</tr>
-										</tbody>
-									</table>
+							<div class="ifs-perf-col-box">
+								<div class="ifs-perf-col-header"><?php esc_html_e( 'Merit Position', 'ifsedu-school-management' ); ?></div>
+								<div class="ifs-perf-col-body" style="text-align:center;">
+									<div style="font-weight:700; color:#1f2937; margin-bottom:3px;"><?php esc_html_e( 'In this Section', 'ifsedu-school-management' ); ?></div>
+									<div style="font-size:12px; font-weight:800; color:#2f4820;"><?php echo esc_html( $section_merit_position ); ?></div>
 								</div>
-							<?php else : ?>
-								<div class="ifs-eval-section">
-									<div class="ifs-eval-title"><?php esc_html_e( 'Activity Performance & Conduct', 'ifsedu-school-management' ); ?></div>
+							</div>
+
+							<div class="ifs-perf-col-box">
+								<div class="ifs-perf-col-header"><?php esc_html_e( 'Activity Performance', 'ifsedu-school-management' ); ?></div>
+								<div class="ifs-perf-col-body">
 									<div class="ifs-eval-item">
-										<span><?php esc_html_e( 'Student of the Week / Month', 'ifsedu-school-management' ); ?></span>
-										<strong>: —</strong>
+										<span><?php esc_html_e( 'Student of the week', 'ifsedu-school-management' ); ?></span>
+										<strong>: &nbsp;&nbsp;&nbsp;&nbsp; <?php esc_html_e( 'Times', 'ifsedu-school-management' ); ?></strong>
 									</div>
 									<div class="ifs-eval-item">
-										<span><?php esc_html_e( 'Class Performance & Discipline', 'ifsedu-school-management' ); ?></span>
-										<strong style="color:#059669;">: <?php esc_html_e( 'Excellent', 'ifsedu-school-management' ); ?></strong>
+										<span><?php esc_html_e( 'Student of the Month', 'ifsedu-school-management' ); ?></span>
+										<strong>: &nbsp;&nbsp;&nbsp;&nbsp; <?php esc_html_e( 'Times', 'ifsedu-school-management' ); ?></strong>
 									</div>
 									<div class="ifs-eval-item">
 										<span><?php esc_html_e( 'Major Punishment', 'ifsedu-school-management' ); ?></span>
-										<strong>: 0 Times</strong>
-									</div>
-									<div class="ifs-eval-item">
-										<span><?php esc_html_e( 'Co-Curricular Participation', 'ifsedu-school-management' ); ?></span>
-										<strong>: <?php echo esc_html( ! empty( $student->co_curricular ) ? (string) $student->co_curricular : __( 'Active', 'ifsedu-school-management' ) ); ?></strong>
+										<strong>: 0 &nbsp; <?php esc_html_e( 'Times', 'ifsedu-school-management' ); ?></strong>
 									</div>
 								</div>
-							<?php endif; ?>
+							</div>
 						</div>
 
-						<div class="ifs-promotion-strip">
-							<div style="display:flex; justify-content:space-between; font-weight:800; border-bottom:1px dashed #000; padding-bottom:3px; margin-bottom:4px;">
-								<span><?php esc_html_e( 'Promoted To :', 'ifsedu-school-management' ); ?> <u><?php echo esc_html( $promoted_class_text ); ?></u></span>
-								<span><?php esc_html_e( 'Section:', 'ifsedu-school-management' ); ?> <u><?php echo esc_html( ! empty( $student->section_name ) ? (string) $student->section_name : '—' ); ?></u></span>
-								<span><?php esc_html_e( 'Position:', 'ifsedu-school-management' ); ?> <u><?php echo esc_html( $student_merit_position ); ?></u></span>
+						<?php if ( ! empty( $overall_terms_data ) ) : ?>
+							<div class="ifs-overall-perf-box">
+								<div class="ifs-overall-perf-title"><?php esc_html_e( 'OVERALL PERFORMANCE', 'ifsedu-school-management' ); ?></div>
+								<table class="ifs-overall-perf-table">
+									<thead>
+										<tr>
+											<?php foreach ( $overall_terms_data as $ot_item ) : ?>
+												<th colspan="2">
+													<?php echo esc_html( $ot_item['title'] ); ?> &nbsp;&nbsp; <?php echo (float) $ot_item['pct']; ?>(%)
+												</th>
+											<?php endforeach; ?>
+										</tr>
+										<tr>
+											<?php foreach ( $overall_terms_data as $ot_item ) : ?>
+												<th><?php esc_html_e( 'MARKS', 'ifsedu-school-management' ); ?></th>
+												<th><?php echo (float) $ot_item['pct']; ?>%</th>
+											<?php endforeach; ?>
+										</tr>
+									</thead>
+									<tbody>
+										<tr>
+											<?php foreach ( $overall_terms_data as $ot_item ) : ?>
+												<td><?php echo (float) $ot_item['marks']; ?></td>
+												<td><?php echo (float) $ot_item['weighted']; ?></td>
+											<?php endforeach; ?>
+										</tr>
+										<?php
+										$overall_pct_score = ( $grand_weighted_full > 0 ) ? round( ( $grand_weighted_obt / $grand_weighted_full ) * 100 ) : 0;
+										$overall_grade_arr = ( $has_failed || $any_subject_absent ) ? array( 'F', 0.00 ) : ( function_exists( 'educore_calculate_grade' ) ? educore_calculate_grade( $grand_weighted_obt, $grand_weighted_full ) : array( $final_grade, (float) $final_gpa ) );
+										?>
+										<tr class="ifs-overall-summary-row">
+											<td colspan="<?php echo max( 2, count( $overall_terms_data ) * 2 ); ?>" style="text-align:left; padding:3px 10px;">
+												<?php esc_html_e( 'TOTAL MARKS(100%)', 'ifsedu-school-management' ); ?> &nbsp;&nbsp; <strong><?php echo (float) $grand_weighted_obt; ?></strong>
+												&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+												<?php esc_html_e( 'AVG', 'ifsedu-school-management' ); ?> &nbsp; <strong><?php echo (int) $overall_pct_score; ?></strong>
+												&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+												<?php esc_html_e( 'GPA', 'ifsedu-school-management' ); ?> &nbsp; <strong><?php echo esc_html( number_format( (float) $overall_grade_arr[1], 2 ) ); ?></strong>
+												&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+												<?php esc_html_e( 'GRADE', 'ifsedu-school-management' ); ?> &nbsp; <strong><?php echo esc_html( (string) $overall_grade_arr[0] ); ?></strong>
+											</td>
+										</tr>
+									</tbody>
+								</table>
 							</div>
+						<?php endif; ?>
+
+						<div class="ifs-promoted-green-bar">
+							<span><?php esc_html_e( 'Promoted To :', 'ifsedu-school-management' ); ?> <?php echo esc_html( $promoted_class_text ); ?></span>
+							<span><?php esc_html_e( 'Position:', 'ifsedu-school-management' ); ?> <?php echo esc_html( $student_merit_position ); ?></span>
+							<span><?php esc_html_e( 'Section :', 'ifsedu-school-management' ); ?> <?php echo esc_html( ! empty( $student->section_name ) ? (string) $student->section_name : '' ); ?></span>
+						</div>
+
+						<div class="ifs-remarks-box">
+							<div style="font-weight:800; margin-bottom:1px;"><?php esc_html_e( 'REMARKS', 'ifsedu-school-management' ); ?></div>
 							<div>
-								<strong><?php esc_html_e( 'REMARKS :', 'ifsedu-school-management' ); ?></strong>
-								<em>
-									<?php
-									if ( $any_subject_absent || $has_failed ) {
-										esc_html_e( 'Needs academic improvement and regular attendance.', 'ifsedu-school-management' );
-									} else {
-										printf(
-											'%s - %s',
-											esc_html( $final_grade ),
-											esc_html__( 'Outstanding performance with excellent academic achievement and conduct.', 'ifsedu-school-management' )
-										);
-									}
-									?>
-								</em>
+								<?php
+								if ( $any_subject_absent || $has_failed ) {
+									esc_html_e( 'Needs academic improvement and regular attendance.', 'ifsedu-school-management' );
+								} else {
+									printf(
+										'%s - %s',
+										esc_html( $final_grade ),
+										esc_html__( 'Outstanding performance with excellent academic achievement and conduct.', 'ifsedu-school-management' )
+									);
+								}
+								?>
 							</div>
 						</div>
 
 						<div class="ifs-shortcut-note">
-							<?php esc_html_e( 'Note for shortcut: M.T. = Monthly Test, C.P. = Class Performance, Att = Attendance, Sub = Subjective, Obj = Objective, L/M = Lab Test / Mock Test, Obt. = Obtained', 'ifsedu-school-management' ); ?>
+							<strong><?php esc_html_e( 'Note for shortcut:', 'ifsedu-school-management' ); ?></strong>
+							<?php esc_html_e( 'M.T.=Monthly Test, C.P.= Class Performance, Att= Attendance,Sub= Subjective, Obj=Objective,L/M= lab Test, Mock Test, Obt. =Obtained,', 'ifsedu-school-management' ); ?>
 						</div>
 
-						<div class="ifs-sign-four-grid">
+						<div class="ifs-sign-three-grid">
 							<div class="ifs-sign-col">
-								<div class="ifs-sign-bar"><?php esc_html_e( "Class Teacher's Signature with Date", 'ifsedu-school-management' ); ?></div>
+								<div class="ifs-sign-bar"><?php esc_html_e( "Class Teacher's", 'ifsedu-school-management' ); ?></div>
+								<div class="ifs-sign-sub"><?php esc_html_e( 'Signature with Date', 'ifsedu-school-management' ); ?></div>
 							</div>
 							<div class="ifs-sign-col">
-								<div class="ifs-sign-bar"><?php esc_html_e( "Guardian's Signature with Date", 'ifsedu-school-management' ); ?></div>
-							</div>
-							<div class="ifs-sign-col">
-								<div class="ifs-sign-bar"><?php esc_html_e( 'Controller of Examinations', 'ifsedu-school-management' ); ?></div>
+								<div class="ifs-sign-bar"><?php esc_html_e( "Guardian's", 'ifsedu-school-management' ); ?></div>
+								<div class="ifs-sign-sub"><?php esc_html_e( 'Signature with Date', 'ifsedu-school-management' ); ?></div>
 							</div>
 							<div class="ifs-sign-col">
 								<?php if ( ! empty( $principal_sig ) ) : ?>
 									<img src="<?php echo esc_url( (string) $principal_sig ); ?>" alt="<?php esc_attr_e( 'Signature', 'ifsedu-school-management' ); ?>" class="ifs-sig-img-box">
 								<?php endif; ?>
-								<?php if ( ! empty( $principal_name ) ) : ?>
-									<div style="font-size:10.5px; font-weight:800; color:#0f172a; margin-bottom:2px;">(<?php echo esc_html( (string) $principal_name ); ?>)</div>
-								<?php endif; ?>
-								<div class="ifs-sign-bar"><?php esc_html_e( 'Principal', 'ifsedu-school-management' ); ?></div>
+								<div class="ifs-sign-bar">
+									<?php echo ! empty( $principal_name ) ? '(' . esc_html( (string) $principal_name ) . ')' : esc_html__( 'Principal', 'ifsedu-school-management' ); ?>
+								</div>
+								<div class="ifs-sign-sub"><?php esc_html_e( 'Principal', 'ifsedu-school-management' ); ?></div>
+								<div class="ifs-sign-sub"><?php esc_html_e( 'Contoller of Examinations', 'ifsedu-school-management' ); ?></div>
 							</div>
 						</div>
 
-						<div style="text-align:center; font-size:10px; color:#64748b; font-weight:700; margin-top:16px; border-top:1px solid #e2e8f0; padding-top:5px;">
-							<?php printf( esc_html__( 'Date of Publication of Result: %s', 'ifsedu-school-management' ), esc_html( date_i18n( 'M d, Y' ) ) ); ?>
+						<div class="ifs-pub-date-footer">
+							<?php printf( esc_html__( 'Date of Publication of Result : %s', 'ifsedu-school-management' ), esc_html( date_i18n( 'M d, Y' ) ) ); ?>
 						</div>
 
 					</div>
@@ -1307,14 +1628,13 @@ function educore_exams_report_view(): void {
 		// CASE B: CLASS TABULATION SHEET REPORT
 		// ======================================================================
 		elseif ( $filter_exam > 0 && 'tabulation' === $report_type && ! empty( $filter_class ) ) {
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$exam = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id = %d LIMIT 1', $table_exams, $filter_exam ) );
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$exam = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table_exams}` WHERE id = %d LIMIT 1", $filter_exam ) );
 
 			if ( ! empty( $filter_section ) ) {
 				$students = $wpdb->get_results(
 					$wpdb->prepare(
-						'SELECT id, full_name, student_id, roll_no, class_name, section_name FROM %i WHERE status = %s AND (class_name = %s OR class_name = %s) AND section_name = %s ORDER BY CAST(roll_no AS UNSIGNED) ASC, roll_no ASC',
-						$table_students,
+						"SELECT id, full_name, student_id, roll_no, class_name, section_name FROM `{$table_students}` WHERE status = %s AND (class_name = %s OR class_name = %s) AND section_name = %s ORDER BY CAST(roll_no AS UNSIGNED) ASC, roll_no ASC",
 						'Active',
 						$filter_class,
 						$clean_filter_class,
@@ -1324,8 +1644,7 @@ function educore_exams_report_view(): void {
 			} else {
 				$students = $wpdb->get_results(
 					$wpdb->prepare(
-						'SELECT id, full_name, student_id, roll_no, class_name, section_name FROM %i WHERE status = %s AND (class_name = %s OR class_name = %s) ORDER BY CAST(roll_no AS UNSIGNED) ASC, roll_no ASC',
-						$table_students,
+						"SELECT id, full_name, student_id, roll_no, class_name, section_name FROM `{$table_students}` WHERE status = %s AND (class_name = %s OR class_name = %s) ORDER BY CAST(roll_no AS UNSIGNED) ASC, roll_no ASC",
 						'Active',
 						$filter_class,
 						$clean_filter_class
@@ -1335,23 +1654,20 @@ function educore_exams_report_view(): void {
 
 			$subjects_objects = $wpdb->get_results(
 				$wpdb->prepare(
-					'SELECT r.subject_name, 
+					"SELECT r.subject_name, 
 							MAX(r.total_marks) as total_marks,
 							MAX(r.cq_marks) as max_cq,
 							MAX(r.mcq_marks) as max_mcq,
 							MAX(r.practical_marks) as max_pr,
 							MIN(COALESCE(s.subject_order, 999)) as s_order
-					 FROM %i r
-					 LEFT JOIN %i u ON (u.class_name = r.class_name OR u.class_name = TRIM(REPLACE(r.class_name, %s, %s)))
-					 LEFT JOIN %i s ON (s.class_id = u.id AND s.subject_name = r.subject_name)
+					 FROM `{$table_results}` r
+					 LEFT JOIN `{$table_units}` u ON (u.class_name = r.class_name OR u.class_name = TRIM(REPLACE(r.class_name, %s, %s)))
+					 LEFT JOIN `{$table_subjects}` s ON (s.class_id = u.id AND s.subject_name = r.subject_name)
 					 WHERE r.exam_id = %d AND (r.class_name = %s OR r.class_name = %s)
 					 GROUP BY r.subject_name
-					 ORDER BY s_order ASC, r.subject_name ASC',
-					$table_results,
-					$table_units,
+					 ORDER BY s_order ASC, r.subject_name ASC",
 					'Class ',
 					'',
-					$table_subjects,
 					$filter_exam,
 					$filter_class,
 					$clean_filter_class
@@ -1361,19 +1677,17 @@ function educore_exams_report_view(): void {
 			if ( empty( $subjects_objects ) ) {
 				$subjects_objects = $wpdb->get_results(
 					$wpdb->prepare(
-						'SELECT s.subject_name, 
+						"SELECT s.subject_name, 
 								MAX(s.total_marks) as total_marks, 
 								MAX(s.cq_marks) as max_cq, 
 								MAX(s.mcq_marks) as max_mcq, 
 								MAX(s.practical_marks) as max_pr, 
 								MIN(s.subject_order) as s_order
-						 FROM %i s
-						 INNER JOIN %i u ON s.class_id = u.id
+						 FROM `{$table_subjects}` s
+						 INNER JOIN `{$table_units}` u ON s.class_id = u.id
 						 WHERE u.class_name = %s OR u.class_name = %s
 						 GROUP BY s.subject_name
-						 ORDER BY s_order ASC, s.subject_name ASC',
-						$table_subjects,
-						$table_units,
+						 ORDER BY s_order ASC, s.subject_name ASC",
 						$filter_class,
 						$clean_filter_class
 					)
@@ -1394,9 +1708,9 @@ function educore_exams_report_view(): void {
 					$raw_tab_results = $wpdb->get_results(
 						$wpdb->prepare(
 							"SELECT student_id, subject_name, cq_marks, mcq_marks, practical_marks, obtained_marks, grade, gpa 
-							 FROM %i 
+							 FROM `{$table_results}` 
 							 WHERE exam_id = %d AND student_id IN ({$in_placeholders})",
-							array_merge( array( $table_results, $filter_exam ), $all_student_ids )
+							array_merge( array( $filter_exam ), $all_student_ids )
 						)
 					);
 
@@ -1410,9 +1724,9 @@ function educore_exams_report_view(): void {
 						$raw_att_results = $wpdb->get_results(
 							$wpdb->prepare(
 								"SELECT student_id, subject_name, status 
-								 FROM %i 
+								 FROM `{$table_exam_att}` 
 								 WHERE exam_id = %d AND student_id IN ({$in_placeholders})",
-								array_merge( array( $table_exam_att, $filter_exam ), $all_student_ids )
+								array_merge( array( $filter_exam ), $all_student_ids )
 							)
 						);
 
@@ -1435,11 +1749,11 @@ function educore_exams_report_view(): void {
 					</div>
 
 					<div style="display:flex; gap:8px;">
-						<button type="button" onclick="printIsolatedElement('printableTabulationSheet', 'landscape');" class="ifs-report-action-btn pdf">
+						<button type="button" onclick="window.print();" class="ifs-report-action-btn pdf">
 							<span class="dashicons dashicons-printer"></span>
 							<?php esc_html_e( 'Download / Print PDF', 'ifsedu-school-management' ); ?>
 						</button>
-						<button type="button" id="btnExportTabulationExcel" class="ifs-report-action-btn excel">
+						<button type="button" id="btnExportTabulationExcel" onclick="educoreExportToExcel('printableTabulationSheet', '<?php echo esc_js( $export_filename ); ?>');" class="ifs-report-action-btn excel">
 							<span class="dashicons dashicons-media-spreadsheet"></span>
 							<?php esc_html_e( 'Export Excel (.xls)', 'ifsedu-school-management' ); ?>
 						</button>
@@ -1450,7 +1764,7 @@ function educore_exams_report_view(): void {
 					<div class="ifs-educore-report-header">
 						<div class="ifs-educore-header-brand-row">
 							<?php if ( ! empty( $school_logo ) ) : ?>
-								<img src="<?php echo esc_url( (string) $school_logo ); ?>" alt="<?php esc_attr_e( 'Logo', 'ifsedu-school-management' ); ?>" class="ifs-educore-header-logo">
+								<img src="<?php echo esc_url( (string) $school_logo ); ?>" alt="<?php esc_attr_e( 'Logo', 'ifsedu-school-management' ); ?>" class="ifs-educore-header-logo" width="48" height="48">
 							<?php endif; ?>
 							<h3 class="ifs-educore-header-title"><?php echo esc_html( (string) $school_name ); ?></h3>
 						</div>
@@ -1632,5 +1946,54 @@ function educore_exams_report_view(): void {
 		?>
 
 	</div>
+
+	<script>
+	/**
+	 * Dedicated Excel (.xls) Export Engine
+	 */
+	window.educoreExportToExcel = function(containerId, filename) {
+		var container = document.getElementById(containerId);
+		if (!container) {
+			return;
+		}
+
+		var clone = container.cloneNode(true);
+		clone.querySelectorAll('.ifs-col-hidden, .no-print, img').forEach(function(el) {
+			el.remove();
+		});
+
+		clone.querySelectorAll('code').forEach(function(codeEl) {
+			var td = codeEl.closest('td');
+			if (td) {
+				td.style.msoNumberFormat = '\\@';
+			}
+		});
+
+		var excelTemplate = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">' +
+			'<head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">' +
+			'<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet>' +
+			'<x:Name>Academic_Report</x:Name>' +
+			'<x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions>' +
+			'</x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->' +
+			'<style>' +
+			'body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; }' +
+			'table { border-collapse: collapse; width: 100%; margin-bottom: 12px; }' +
+			'th, td { border: 1px solid #4b5563; padding: 5px 8px; text-align: center; vertical-align: middle; }' +
+			'th { background-color: #3f5e29; font-weight: bold; color: #ffffff; }' +
+			'.ifs-school-name-text, .ifs-educore-header-title { font-size: 16pt; font-weight: bold; color: #2f4820; }' +
+			'.ifs-transcript-title-line { font-size: 13pt; font-weight: bold; color: #dc2626; margin: 8px 0; }' +
+			'</style></head><body>' + clone.innerHTML + '</body></html>';
+
+		var blob = new Blob(['\ufeff', excelTemplate], { type: 'application/vnd.ms-excel;charset=utf-8' });
+		var downloadUrl = URL.createObjectURL(blob);
+		var a = document.createElement('a');
+		a.href = downloadUrl;
+		a.download = filename || 'Academic_Report.xls';
+		document.body.appendChild(a);
+		a.click();
+		document.body.removeChild(a);
+		URL.revokeObjectURL(downloadUrl);
+	};
+	</script>
 	<?php
 }

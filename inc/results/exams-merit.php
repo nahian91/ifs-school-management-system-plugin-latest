@@ -6,14 +6,24 @@
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
-	exit; // Exit if accessed directly.
+	exit;
+}
+
+if ( ! function_exists( 'educore_merit_get_table' ) ) {
+	function educore_merit_get_table( $key ) {
+		global $wpdb;
+		if ( function_exists( 'educore_get_table_name' ) ) {
+			$tbl = educore_get_table_name( $key );
+			if ( ! empty( $tbl ) ) {
+				return $tbl;
+			}
+		}
+		return $wpdb->prefix . 'sms_' . $key;
+	}
 }
 
 if ( ! function_exists( 'educore_merit_user_can_access' ) ) {
-	/**
-	 * Check whether current user can view merit rankings.
-	 */
-	function educore_merit_user_can_access(): bool {
+	function educore_merit_user_can_access() {
 		if ( current_user_can( 'manage_options' ) ) {
 			return true;
 		}
@@ -27,14 +37,7 @@ if ( ! function_exists( 'educore_merit_user_can_access' ) ) {
 	}
 }
 
-// --------------------------------------------------------------------------
-// 1. AJAX HANDLERS
-// --------------------------------------------------------------------------
-
 add_action( 'wp_ajax_ifs_educore_get_classes_by_exam_merit', 'ifs_educore_get_classes_by_exam_merit_handler' );
-/**
- * AJAX Handler: Dynamic Class Loading based on Exam Configuration
- */
 function ifs_educore_get_classes_by_exam_merit_handler() {
 	check_ajax_referer( 'ifs_educore_merit_nonce', 'security' );
 
@@ -43,8 +46,8 @@ function ifs_educore_get_classes_by_exam_merit_handler() {
 	}
 
 	global $wpdb;
-	$table_exams = $wpdb->prefix . 'sms_exams';
-	$table_units = $wpdb->prefix . 'sms_academic_units';
+	$table_exams = educore_merit_get_table( 'exams' );
+	$table_units = educore_merit_get_table( 'academic_units' );
 
 	// phpcs:disable WordPress.Security.NonceVerification.Missing
 	$exam_id = isset( $_POST['exam_id'] ) ? absint( wp_unslash( $_POST['exam_id'] ) ) : 0;
@@ -54,8 +57,14 @@ function ifs_educore_get_classes_by_exam_merit_handler() {
 		wp_send_json_success( array() );
 	}
 
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-	$raw_classes = $wpdb->get_var( $wpdb->prepare( "SELECT class_name FROM `{$table_exams}` WHERE id = %d LIMIT 1", $exam_id ) );
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$raw_classes = $wpdb->get_var(
+		$wpdb->prepare(
+			'SELECT class_name FROM %i WHERE id = %d LIMIT 1',
+			$table_exams,
+			$exam_id
+		)
+	);
 
 	$classes = array();
 	if ( ! empty( $raw_classes ) ) {
@@ -63,12 +72,18 @@ function ifs_educore_get_classes_by_exam_merit_handler() {
 		$classes = array_values( array_unique( array_filter( $classes ) ) );
 	}
 
-	$class_order_rows = $wpdb->get_results( "SELECT class_name, MIN(sort_order) as min_sort FROM `{$table_units}` GROUP BY class_name" );
+	$class_order_rows = $wpdb->get_results(
+		$wpdb->prepare(
+			'SELECT class_name, MIN(sort_order) as min_sort FROM %i GROUP BY class_name',
+			$table_units
+		)
+	);
 	// phpcs:enable
-	$class_order_map  = array();
+
+	$class_order_map = array();
 	if ( ! empty( $class_order_rows ) ) {
 		foreach ( $class_order_rows as $cor ) {
-			$class_order_map[ $cor->class_name ] = (int) $cor->min_sort;
+			$class_order_map[ (string) $cor->class_name ] = (int) $cor->min_sort;
 		}
 	}
 
@@ -80,7 +95,7 @@ function ifs_educore_get_classes_by_exam_merit_handler() {
 			if ( $order_a !== $order_b ) {
 				return $order_a - $order_b;
 			}
-			return strnatcasecmp( $a, $b );
+			return strnatcasecmp( (string) $a, (string) $b );
 		}
 	);
 
@@ -88,9 +103,6 @@ function ifs_educore_get_classes_by_exam_merit_handler() {
 }
 
 add_action( 'wp_ajax_ifs_educore_get_sections_by_class_merit', 'ifs_educore_get_sections_by_class_merit_handler' );
-/**
- * AJAX Handler: Dynamic Section Loading based on Class
- */
 function ifs_educore_get_sections_by_class_merit_handler() {
 	check_ajax_referer( 'ifs_educore_merit_nonce', 'security' );
 
@@ -99,7 +111,7 @@ function ifs_educore_get_sections_by_class_merit_handler() {
 	}
 
 	global $wpdb;
-	$table_units = $wpdb->prefix . 'sms_academic_units';
+	$table_units = educore_merit_get_table( 'academic_units' );
 
 	// phpcs:disable WordPress.Security.NonceVerification.Missing
 	$class_name = isset( $_POST['class_name'] ) ? sanitize_text_field( wp_unslash( $_POST['class_name'] ) ) : '';
@@ -111,12 +123,14 @@ function ifs_educore_get_sections_by_class_merit_handler() {
 
 	$clean_class = trim( str_ireplace( 'Class ', '', $class_name ) );
 
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$sections = $wpdb->get_col(
 		$wpdb->prepare(
-			"SELECT DISTINCT section_name FROM `{$table_units}` WHERE (class_name = %s OR class_name = %s) AND section_name != '' ORDER BY sort_order ASC, section_name ASC",
+			'SELECT DISTINCT section_name FROM %i WHERE (class_name = %s OR class_name = %s) AND section_name != %s ORDER BY sort_order ASC, section_name ASC',
+			$table_units,
 			$class_name,
-			$clean_class
+			$clean_class,
+			''
 		)
 	);
 	// phpcs:enable
@@ -124,23 +138,17 @@ function ifs_educore_get_sections_by_class_merit_handler() {
 	wp_send_json_success( is_array( $sections ) ? $sections : array() );
 }
 
-// --------------------------------------------------------------------------
-// 2. MAIN VIEW ENGINE
-// --------------------------------------------------------------------------
-
-/**
- * Render Merit List & Position Ranking Roster View
- */
 function educore_merit_list_view() {
 	global $wpdb;
-	$table_students = $wpdb->prefix . 'sms_students';
-	$table_exams    = $wpdb->prefix . 'sms_exams';
-	$table_results  = $wpdb->prefix . 'sms_results';
-	$table_units    = $wpdb->prefix . 'sms_academic_units';
 
 	if ( ! educore_merit_user_can_access() ) {
 		wp_die( esc_html__( 'You do not have sufficient permissions to view academic merit rankings.', 'ifsedu-school-management' ) );
 	}
+
+	$table_students = educore_merit_get_table( 'students' );
+	$table_exams    = educore_merit_get_table( 'exams' );
+	$table_results  = educore_merit_get_table( 'results' );
+	$table_units    = educore_merit_get_table( 'academic_units' );
 
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended
 	$filter_exam    = isset( $_GET['exam_id'] ) ? absint( wp_unslash( $_GET['exam_id'] ) ) : 0;
@@ -148,12 +156,23 @@ function educore_merit_list_view() {
 	$filter_section = isset( $_GET['section_name'] ) ? sanitize_text_field( wp_unslash( $_GET['section_name'] ) ) : '';
 	// phpcs:enable
 
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-	$exams = $wpdb->get_results( "SELECT id, exam_name, class_name FROM `{$table_exams}` ORDER BY id DESC LIMIT 200" );
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$exams = $wpdb->get_results(
+		$wpdb->prepare(
+			'SELECT id, exam_name, class_name FROM %i ORDER BY id DESC LIMIT 200',
+			$table_exams
+		)
+	);
 
 	$academic_classes = array();
 	if ( $filter_exam > 0 ) {
-		$exam_row = $wpdb->get_row( $wpdb->prepare( "SELECT class_name FROM `{$table_exams}` WHERE id = %d LIMIT 1", $filter_exam ) );
+		$exam_row = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT class_name FROM %i WHERE id = %d LIMIT 1',
+				$table_exams,
+				$filter_exam
+			)
+		);
 		if ( ! empty( $exam_row ) && ! empty( $exam_row->class_name ) ) {
 			$academic_classes = array_map( 'trim', explode( ',', (string) $exam_row->class_name ) );
 			$academic_classes = array_values( array_unique( array_filter( $academic_classes ) ) );
@@ -161,11 +180,20 @@ function educore_merit_list_view() {
 	}
 
 	if ( empty( $academic_classes ) ) {
-		$academic_classes = $wpdb->get_col( "SELECT DISTINCT class_name FROM `{$table_units}` WHERE class_name != '' ORDER BY sort_order ASC, CAST(class_name AS UNSIGNED) ASC, class_name ASC" );
+		$academic_classes = $wpdb->get_col(
+			$wpdb->prepare(
+				'SELECT DISTINCT class_name FROM %i WHERE class_name != %s ORDER BY sort_order ASC, CAST(class_name AS UNSIGNED) ASC, class_name ASC',
+				$table_units,
+				''
+			)
+		);
 	}
 
 	if ( ! empty( $academic_classes ) && is_array( $academic_classes ) ) {
+		$academic_classes = array_values( array_unique( $academic_classes ) );
 		usort( $academic_classes, 'strnatcasecmp' );
+	} else {
+		$academic_classes = array();
 	}
 
 	$available_sections = array();
@@ -173,9 +201,11 @@ function educore_merit_list_view() {
 		$clean_cls_sec      = trim( str_ireplace( 'Class ', '', $filter_class ) );
 		$available_sections = $wpdb->get_col(
 			$wpdb->prepare(
-				"SELECT DISTINCT section_name FROM `{$table_units}` WHERE (class_name = %s OR class_name = %s) AND section_name != '' ORDER BY sort_order ASC, section_name ASC",
+				'SELECT DISTINCT section_name FROM %i WHERE (class_name = %s OR class_name = %s) AND section_name != %s ORDER BY sort_order ASC, section_name ASC',
+				$table_units,
 				$filter_class,
-				$clean_cls_sec
+				$clean_cls_sec,
+				''
 			)
 		);
 	}
@@ -203,7 +233,28 @@ function educore_merit_list_view() {
 	?>
 
 	<style>
+		.ifs-educore-roster-logo {
+			width: 48px;
+			height: 48px;
+			max-width: 48px;
+			max-height: 48px;
+			object-fit: contain;
+		}
+		.ifs-educore-roster-sig-img {
+			max-width: 110px;
+			max-height: 36px;
+			width: auto;
+			height: auto;
+			margin: 0 auto 3px auto;
+			object-fit: contain;
+			display: block;
+		}
 		@media print {
+			body * {
+				-webkit-print-color-adjust: exact !important;
+				print-color-adjust: exact !important;
+				color-adjust: exact !important;
+			}
 			.ifs-educore-tabulation-container {
 				box-shadow: none !important;
 				border: none !important;
@@ -218,10 +269,7 @@ function educore_merit_list_view() {
 			.ifs-educore-tabulation-table thead {
 				display: table-header-group;
 			}
-			.ifs-educore-tabulation-table tr {
-				page-break-inside: avoid;
-				break-inside: avoid;
-			}
+			.ifs-educore-tabulation-table tr,
 			.ifs-educore-sign-row {
 				page-break-inside: avoid;
 				break-inside: avoid;
@@ -231,7 +279,6 @@ function educore_merit_list_view() {
 
 	<div class="ifs-educore-merit-root" data-merit-nonce="<?php echo esc_attr( $merit_nonce ); ?>">
 
-		<!-- Top Navigation Header -->
 		<div class="ifs-educore-header-block no-print">
 			<h2>
 				<span class="dashicons dashicons-awards" style="color:#00523c; font-size:26px; width:26px; height:26px;"></span>
@@ -243,7 +290,6 @@ function educore_merit_list_view() {
 			</a>
 		</div>
 
-		<!-- Merit List Filter Console Bento Card -->
 		<div class="ifs-educore-bento-filter-card no-print">
 			<form method="GET" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" id="educoreMeritFilterForm">
 				<input type="hidden" name="page" value="school_management_system">
@@ -256,8 +302,8 @@ function educore_merit_list_view() {
 						<select name="exam_id" id="ifs_educore_merit_exam_select" class="ifs-educore-select-field" required>
 							<option value=""><?php esc_html_e( '-- Choose Exam Scheme --', 'ifsedu-school-management' ); ?></option>
 							<?php foreach ( $exams as $ex ) : ?>
-								<option value="<?php echo absint( $ex->id ); ?>" <?php selected( $filter_exam, $ex->id ); ?>>
-									<?php echo esc_html( $ex->exam_name ); ?>
+								<option value="<?php echo absint( $ex->id ); ?>" <?php selected( $filter_exam, (int) $ex->id ); ?>>
+									<?php echo esc_html( (string) $ex->exam_name ); ?>
 								</option>
 							<?php endforeach; ?>
 						</select>
@@ -268,8 +314,8 @@ function educore_merit_list_view() {
 						<select name="class_name" id="ifs_educore_merit_class_select" class="ifs-educore-select-field" required <?php disabled( empty( $academic_classes ) && 0 === $filter_exam ); ?>>
 							<option value=""><?php esc_html_e( '-- Choose Class --', 'ifsedu-school-management' ); ?></option>
 							<?php foreach ( $academic_classes as $cls_name ) : ?>
-								<option value="<?php echo esc_attr( $cls_name ); ?>" <?php selected( $filter_class, $cls_name ); ?>>
-									<?php echo esc_html( $cls_name ); ?>
+								<option value="<?php echo esc_attr( (string) $cls_name ); ?>" <?php selected( $filter_class, (string) $cls_name ); ?>>
+									<?php echo esc_html( (string) $cls_name ); ?>
 								</option>
 							<?php endforeach; ?>
 						</select>
@@ -280,8 +326,8 @@ function educore_merit_list_view() {
 						<select name="section_name" id="ifs_educore_merit_section_select" class="ifs-educore-select-field">
 							<option value=""><?php esc_html_e( '-- All Sections (Entire Class) --', 'ifsedu-school-management' ); ?></option>
 							<?php foreach ( $available_sections as $sec_val ) : ?>
-								<option value="<?php echo esc_attr( $sec_val ); ?>" <?php selected( $filter_section, $sec_val ); ?>>
-									<?php echo esc_html( $sec_val ); ?>
+								<option value="<?php echo esc_attr( (string) $sec_val ); ?>" <?php selected( $filter_section, (string) $sec_val ); ?>>
+									<?php echo esc_html( (string) $sec_val ); ?>
 								</option>
 							<?php endforeach; ?>
 						</select>
@@ -301,10 +347,15 @@ function educore_merit_list_view() {
 		if ( $filter_exam > 0 && ! empty( $filter_class ) ) {
 			$clean_cls_query = trim( str_ireplace( 'Class ', '', $filter_class ) );
 
-			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
-			$exam = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM `{$table_exams}` WHERE id = %d LIMIT 1", $filter_exam ) );
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$exam = $wpdb->get_row(
+				$wpdb->prepare(
+					'SELECT * FROM %i WHERE id = %d LIMIT 1',
+					$table_exams,
+					$filter_exam
+				)
+			);
 
-			// High-scale SQL aggregation: computes total marks, average GPA & fail flag directly in MySQL for 5,000+ scale.
 			$aggregated_rows = $wpdb->get_results(
 				$wpdb->prepare(
 					"SELECT 
@@ -317,11 +368,14 @@ function educore_merit_list_view() {
 						SUM(r.obtained_marks) AS total_marks,
 						AVG(r.gpa) AS avg_gpa,
 						SUM(CASE WHEN UPPER(TRIM(r.grade)) = 'F' OR r.gpa <= 0 THEN 1 ELSE 0 END) AS fail_subjects
-					 FROM `{$table_students}` s
-					 INNER JOIN `{$table_results}` r ON r.student_id = s.id AND r.exam_id = %d
-					 WHERE s.status = 'Active' AND (s.class_name = %s OR s.class_name = %s)
+					 FROM %i s
+					 INNER JOIN %i r ON r.student_id = s.id AND r.exam_id = %d
+					 WHERE s.status = %s AND (s.class_name = %s OR s.class_name = %s)
 					 GROUP BY s.id, s.full_name, s.student_id, s.roll_no, s.class_name, s.section_name",
+					$table_students,
+					$table_results,
 					$filter_exam,
+					'Active',
 					$filter_class,
 					$clean_cls_query
 				)
@@ -383,7 +437,7 @@ function educore_merit_list_view() {
 					if ( empty( $filter_section ) || strcasecmp( $sec, $filter_section ) === 0 ) {
 						$sum_passed_gpa += $item['gpa'];
 						if ( '—' === $top_performer_name ) {
-							$top_performer_name = $item['student']->full_name;
+							$top_performer_name = (string) $item['student']->full_name;
 						}
 						$display_roster[] = $item;
 					}
@@ -422,7 +476,7 @@ function educore_merit_list_view() {
 						</div>
 						<div class="ifs-educore-stat-meta">
 							<span class="ifs-educore-stat-label"><?php esc_html_e( 'Total Passed Students', 'ifsedu-school-management' ); ?></span>
-							<span class="ifs-educore-stat-value" style="color: #0284c7;"><?php echo esc_html( $total_passed_count ); ?></span>
+							<span class="ifs-educore-stat-value" style="color: #0284c7;"><?php echo esc_html( (string) $total_passed_count ); ?></span>
 						</div>
 					</div>
 				</div>
@@ -438,17 +492,17 @@ function educore_merit_list_view() {
 					<div class="ifs-educore-tabulation-header">
 						<div class="ifs-educore-header-brand-row">
 							<?php if ( ! empty( $school_logo ) ) : ?>
-								<img src="<?php echo esc_url( $school_logo ); ?>" alt="<?php esc_attr_e( 'Logo', 'ifsedu-school-management' ); ?>" class="ifs-educore-roster-logo">
+								<img src="<?php echo esc_url( (string) $school_logo ); ?>" alt="<?php esc_attr_e( 'Logo', 'ifsedu-school-management' ); ?>" class="ifs-educore-roster-logo" width="48" height="48">
 							<?php endif; ?>
-							<h3 class="ifs-educore-tabulation-title"><?php echo esc_html( $school_name ); ?></h3>
+							<h3 class="ifs-educore-tabulation-title"><?php echo esc_html( (string) $school_name ); ?></h3>
 						</div>
 						<?php if ( ! empty( $school_tagline ) ) : ?>
 							<div style="font-size: 11.5px; color: #475569; font-weight: 700; margin-bottom: 4px; text-transform: capitalize;">
-								<?php echo esc_html( $school_tagline ); ?>
+								<?php echo esc_html( (string) $school_tagline ); ?>
 							</div>
 						<?php endif; ?>
 						<h5 class="ifs-educore-tabulation-sub">
-							<?php echo esc_html( $exam ? $exam->exam_name : '' ); ?> &mdash; <?php esc_html_e( 'Official Passed Candidates Merit Roster', 'ifsedu-school-management' ); ?>
+							<?php echo esc_html( $exam ? (string) $exam->exam_name : '' ); ?> &mdash; <?php esc_html_e( 'Official Passed Candidates Merit Roster', 'ifsedu-school-management' ); ?>
 						</h5>
 						<span style="display: inline-block; background: #f1f5f9; color: #475569; padding: 4px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; margin-top: 8px; border: 1px solid #cbd5e1;">
 							<?php esc_html_e( 'Class:', 'ifsedu-school-management' ); ?> <?php echo esc_html( $filter_class ); ?>
@@ -479,8 +533,8 @@ function educore_merit_list_view() {
 								<?php
 								foreach ( $display_roster as $item ) :
 									$s     = $item['student'];
-									$c_pos = $item['class_position'];
-									$s_pos = $item['section_position'];
+									$c_pos = (int) $item['class_position'];
+									$s_pos = (int) $item['section_position'];
 
 									$rank_class = 'rank-norm';
 									if ( 1 === $c_pos ) {
@@ -496,7 +550,7 @@ function educore_merit_list_view() {
 										<?php if ( $c_pos > 0 ) : ?>
 											<span class="ifs-educore-rank-badge <?php echo esc_attr( $rank_class ); ?>">
 												<?php if ( 1 === $c_pos ) : ?>🏆<?php endif; ?>
-												#<?php echo esc_html( $c_pos ); ?>
+												#<?php echo esc_html( (string) $c_pos ); ?>
 											</span>
 										<?php else : ?>
 											<span style="color: #94a3b8;">—</span>
@@ -506,17 +560,17 @@ function educore_merit_list_view() {
 									<td>
 										<?php if ( $s_pos > 0 ) : ?>
 											<span class="ifs-educore-rank-badge <?php echo ( 1 === $s_pos ) ? 'rank-gold' : 'rank-norm'; ?>">
-												#<?php echo esc_html( $s_pos ); ?>
+												#<?php echo esc_html( (string) $s_pos ); ?>
 											</span>
 										<?php else : ?>
 											<span style="color: #94a3b8;">—</span>
 										<?php endif; ?>
 									</td>
 
-									<td><strong>#<?php echo esc_html( $s->roll_no ); ?></strong></td>
+									<td><strong>#<?php echo esc_html( (string) $s->roll_no ); ?></strong></td>
 									<td><code><?php echo esc_html( strtoupper( (string) $s->student_id ) ); ?></code></td>
-									<td style="text-align: left; font-weight: 700; color: #0f172a;"><?php echo esc_html( $s->full_name ); ?></td>
-									<td><span style="background: #f1f5f9; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 12px;"><?php echo esc_html( ! empty( $s->section_name ) ? $s->section_name : 'N/A' ); ?></span></td>
+									<td style="text-align: left; font-weight: 700; color: #0f172a;"><?php echo esc_html( (string) $s->full_name ); ?></td>
+									<td><span style="background: #f1f5f9; padding: 2px 8px; border-radius: 4px; font-weight: 700; font-size: 12px;"><?php echo esc_html( ! empty( $s->section_name ) ? (string) $s->section_name : 'N/A' ); ?></span></td>
 									<td><strong><?php echo esc_html( number_format( (float) $item['total'], 2 ) ); ?></strong></td>
 									<td style="font-weight: 800; color: #00523c;"><?php echo esc_html( number_format( (float) $item['gpa'], 2 ) ); ?></td>
 									<td>
@@ -539,7 +593,7 @@ function educore_merit_list_view() {
 						</div>
 						<div class="ifs-educore-signature-col">
 							<?php if ( ! empty( $principal_sig ) ) : ?>
-								<img src="<?php echo esc_url( $principal_sig ); ?>" alt="<?php esc_attr_e( 'Signature', 'ifsedu-school-management' ); ?>" class="ifs-educore-roster-sig-img">
+								<img src="<?php echo esc_url( (string) $principal_sig ); ?>" alt="<?php esc_attr_e( 'Signature', 'ifsedu-school-management' ); ?>" class="ifs-educore-roster-sig-img">
 							<?php endif; ?>
 							<div class="ifs-educore-sign-line"><?php esc_html_e( 'Headmaster / Principal', 'ifsedu-school-management' ); ?></div>
 						</div>
